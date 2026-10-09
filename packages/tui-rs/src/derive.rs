@@ -79,6 +79,46 @@ pub fn task_sessions(store: &Store, session: &str) -> Vec<String> {
 }
 
 /// Tab order: index 0 = root, 1..=9 = direct children by creation; busy children win when there are more.
+/// T31: newest agent message in `root` that holds a design (recipe format first, else a Mermaid graph).
+pub fn chat_design(store: &Store, root: &str) -> Option<crate::plan_model::Design> {
+    visible(store, root).iter().rev().filter(|m| m.assistant().is_some()).find_map(|m| {
+        let text: String = store
+            .parts(m.id())
+            .iter()
+            .filter_map(|p| match &p.kind {
+                crate::types::PartKind::Text { text } => Some(text.as_str()),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        let d = crate::plan_model::design(&text);
+        let d = if d.is_empty() { crate::plan_model::mermaid(&text) } else { d };
+        (!d.is_empty()).then_some(d)
+    })
+}
+
+/// T32: files written or edited by the agents of `sessions` (when there is no git diff, e.g. outside a repo).
+pub fn touched_files(store: &Store, sessions: &[String], dir: &str) -> Vec<crate::types::FileDiff> {
+    let mut out: Vec<crate::types::FileDiff> = Vec::new();
+    for s in sessions {
+        for m in store.messages(s) {
+            for p in store.parts(m.id()) {
+                let crate::types::PartKind::Tool { tool, state, .. } = &p.kind else { continue };
+                if !["write", "edit", "multiedit", "apply_patch", "patch"].contains(&tool.as_str()) {
+                    continue;
+                }
+                let input = state.input();
+                let Some(path) = input.get("filePath").or_else(|| input.get("path")).and_then(|v| v.as_str()) else { continue };
+                let rel = path.strip_prefix(dir).map(|r| r.trim_start_matches('/')).unwrap_or(path).to_string();
+                if !out.iter().any(|f| f.file.as_deref() == Some(rel.as_str())) {
+                    out.push(crate::types::FileDiff { file: Some(rel), status: Some("touched".into()), ..Default::default() });
+                }
+            }
+        }
+    }
+    out
+}
+
 /// P5: messages shown for a session (an undo hides the reverted turn and everything after it).
 pub fn visible<'a>(store: &'a Store, session: &str) -> &'a [crate::types::Message] {
     let all = store.messages(session);

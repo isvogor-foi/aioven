@@ -10,34 +10,61 @@ use super::{Theme, panel};
 use crate::app::App;
 use crate::plan_model::{self, Status};
 
-/// (done, total) components of the recipe; (0, 0) without a recipe.
+/// T31: the design to show and where it came from: recipe file → chat design → changed files.
+/// Files: the session diff, else the files the agents wrote (T32, e.g. outside a git repo).
+fn source(app: &App) -> (plan_model::Design, &'static str, Vec<crate::types::FileDiff>) {
+    let mut diffs = app.store.diffs.get(&app.root).cloned().unwrap_or_default();
+    if diffs.is_empty() {
+        let dir = app.store.sessions.get(&app.root).map(|s| s.directory.clone()).unwrap_or_default();
+        diffs = crate::derive::touched_files(&app.store, &app.tabs(), &dir);
+    }
+    if let Some(d) = app.recipe.as_deref().map(plan_model::design).filter(|d| !d.is_empty()) {
+        return (d, "from recipe", diffs);
+    }
+    if let Some(d) = crate::derive::chat_design(&app.store, &app.root) {
+        return (d, "from chat design", diffs);
+    }
+    let components = plan_model::infer(&diffs);
+    (plan_model::Design { components, ..Default::default() }, "from changed files", diffs)
+}
+
+/// (done, total) components of the design; (0, 0) when it only comes from changed files.
 pub fn progress(app: &App) -> (usize, usize) {
-    let Some(md) = app.recipe.as_deref() else { return (0, 0) };
-    let components = plan_model::parse_plan(md);
+    let (design, from, _) = source(app);
+    if from == "from changed files" {
+        return (0, 0);
+    }
     let todos = app.store.todos.get(&app.root).cloned().unwrap_or_default();
-    let done = components.iter().filter(|c| plan_model::status(c, &todos) == Status::Completed).count();
-    (done, components.len())
+    let done = design.components.iter().filter(|c| plan_model::status(c, &todos) == Status::Completed).count();
+    (done, design.components.len())
 }
 
 pub fn render(f: &mut Frame, area: Rect, app: &App) {
-    let diffs = app.store.diffs.get(&app.root).cloned().unwrap_or_default();
     let todos = app.store.todos.get(&app.root).cloned().unwrap_or_default();
-    let planned = app.recipe.as_deref().map(plan_model::parse_plan).unwrap_or_default();
-    let (components, source) = if planned.is_empty() {
-        (plan_model::infer(&diffs), "from changed files".to_string())
-    } else {
-        (planned.clone(), "from recipe".to_string())
-    };
+    let (design, source, diffs) = source(app);
+    let planned = if source == "from changed files" { Vec::new() } else { design.components.clone() };
+    let components = design.components.clone();
     let (by, other) = plan_model::assign(&components, &diffs);
     // P7: the selected file is highlighted while the blueprint has focus ([ ] select, ⏎ diff)
     let selected = (app.focus == crate::keys::Focus::Files).then(|| app.selected_file()).flatten();
     let file_style = |d: &crate::types::FileDiff| {
         if selected.is_some() && d.file == selected { Theme::text().bg(Theme::c().selected).add_modifier(Modifier::BOLD) } else { Theme::text() }
     };
-    let interfaces = app.recipe.as_deref().map(plan_model::parse_interfaces).unwrap_or_default();
-    let links = app.recipe.as_deref().map(plan_model::parse_communication).unwrap_or_default();
+    let interfaces = design.interfaces.clone();
+    let links = design.links.clone();
     let mut lines = vec![Line::from(Span::styled(source, Theme::muted())), Line::default()];
-    for (i, c) in components.iter().enumerate() {
+    // T33: boxes with interfaces and ports when there is a design and room for it; else the list below
+    let width = area.width.saturating_sub(2) as usize;
+    let diagram = !planned.is_empty() && width >= super::diagram::MIN_WIDTH;
+    if diagram {
+        let boxes = super::diagram::boxes(
+            &design,
+            |i| plan_model::status(&components[i], &todos),
+            |i| by[i].iter().filter_map(|d| d.file.clone()).collect(),
+        );
+        lines.extend(super::diagram::lines(&boxes, &links, width));
+    }
+    for (i, c) in components.iter().enumerate().filter(|_| !diagram) {
         if planned.is_empty() && by[i].is_empty() {
             continue;
         }
@@ -62,14 +89,12 @@ pub fn render(f: &mut Frame, area: Rect, app: &App) {
             lines.push(Line::from(Span::styled(format!("    {}", if c.paths.is_empty() { "no files yet".into() } else { c.paths.join(", ") }), Style::default().fg(Theme::c().dim))));
         }
         for d in &by[i] {
-            lines.push(Line::from(vec![
-                Span::styled(format!("    {}", d.file.clone().unwrap_or_default()), file_style(d)),
-                Span::styled(format!(" +{}", d.additions), Style::default().fg(Theme::c().green)),
-                Span::styled(format!(" −{}", d.deletions), Style::default().fg(Theme::c().red)),
-            ]));
+            let mut row = vec![Span::styled(format!("    {}", d.file.clone().unwrap_or_default()), file_style(d))];
+            row.extend(counts(d));
+            lines.push(Line::from(row));
         }
     }
-    if !links.is_empty() {
+    if !links.is_empty() && !diagram {
         lines.push(Line::default());
         lines.push(Line::from(Span::styled("COMMUNICATION", Theme::muted().add_modifier(Modifier::BOLD))));
         for (from, to, what) in &links {
@@ -85,11 +110,9 @@ pub fn render(f: &mut Frame, area: Rect, app: &App) {
         lines.push(Line::default());
         lines.push(Line::from(Span::styled("OTHER CHANGED FILES", Theme::muted().add_modifier(Modifier::BOLD))));
         for d in other {
-            lines.push(Line::from(vec![
-                Span::styled(format!("    {}", d.file.clone().unwrap_or_default()), file_style(d)),
-                Span::styled(format!(" +{}", d.additions), Style::default().fg(Theme::c().green)),
-                Span::styled(format!(" −{}", d.deletions), Style::default().fg(Theme::c().red)),
-            ]));
+            let mut row = vec![Span::styled(format!("    {}", d.file.clone().unwrap_or_default()), file_style(d))];
+            row.extend(counts(d));
+            lines.push(Line::from(row));
         }
     }
     if components.is_empty() && diffs.is_empty() {
@@ -131,4 +154,15 @@ pub fn render_skill(f: &mut Frame, area: Rect, app: &App, name: &str) {
     lines.push(Line::default());
     lines.push(Line::from(Span::styled("esc back · alt+s next skill", Theme::muted())));
     f.render_widget(Paragraph::new(lines).block(panel("SKILL")).wrap(Wrap { trim: false }), area);
+}
+
+/// `+12 −3`, or `written` for files known only from the agents' write calls (T32: no git diff).
+fn counts(d: &crate::types::FileDiff) -> Vec<Span<'static>> {
+    if d.status.as_deref() == Some("touched") {
+        return vec![Span::styled("  written", Theme::muted())];
+    }
+    vec![
+        Span::styled(format!(" +{}", d.additions), Style::default().fg(Theme::c().green)),
+        Span::styled(format!(" −{}", d.deletions), Style::default().fg(Theme::c().red)),
+    ]
 }

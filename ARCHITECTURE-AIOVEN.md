@@ -937,3 +937,46 @@ Popup::AgentModels { agent: Option<usize>, sel }   // agent None = agent list, S
 - T28 ✓ The right bar's AGENTS section, verified live: 6 rows such as `○ pantry  S fake`, and `bake L` after a size change.
 - T29 ✓ Ctrl+P → Agents & models, verified live: choosing a model saved `aioven.agents.pantry.model` (the endpoint reports source `agent`); "Size large" saved `tier: large`; ★ Recommended reset the agent to `{tier: small, model: ""}`.
 - T30 ✓ Rust unit tests (choices, patches) and a render test (AGENTS section + popup).
+
+---
+
+# T31–T34 Blueprint from any design, as a box diagram — design (confirmed 2026-10-09)
+
+Problem seen: the ESP32 session (bake, `~/temp/test1`, not a git repo) left an empty blueprint, because the design was in the chat (Mermaid) with no recipe file and no git diff.
+
+## Components
+| Component | Where | New/reuse |
+|---|---|---|
+| Design model | `tui-rs/src/plan_model.rs`: `Design`, `design(md)`, `mermaid(md)`; the component bullet parser now accepts a missing kind/paths | change |
+| Design source | `tui-rs/src/derive.rs`: `chat_design(store, root)`, `touched_files(store, root)` | new |
+| Diagram | `tui-rs/src/ui/diagram.rs`: `ports(design, name)`, `lines(diagram, width)` (pure) | new |
+| Blueprint view | `tui-rs/src/ui/blueprint.rs`: source priority, diagram when wide, list when narrow | change |
+| bake prompt | `opencode/src/aioven/index.ts` `CBSE_BAKE` + one line | change |
+
+## Interfaces
+```rust
+pub struct Design { pub components: Vec<Component>, pub interfaces: Vec<(String, String)>, pub links: Vec<(String, String, String)> }
+pub fn design(markdown: &str) -> Design      // ### Components / Interfaces / Communication
+pub fn mermaid(markdown: &str) -> Design     // first ```mermaid graph|flowchart block: ID[Label] ID(Label) ID{Label} ID((Label));
+                                             // edges A -- t --> B, A -->|t| B, A --> B, A -.-> B, A ==> B
+pub fn chat_design(store, root) -> Option<Design>     // newest assistant message (text parts) with a non-empty design(), else mermaid()
+pub fn touched_files(store, root) -> Vec<FileDiff>    // write/edit tool inputs (filePath), relative to the project; +0 −0
+// Source priority: recipe file (design) → chat design → files (infer). Files: server diff, else touched_files.
+
+// ui/diagram.rs
+pub struct BoxModel { name, status: Status, new: bool, interfaces: Vec<String>, outs: Vec<(what, to)>, ins: Vec<(what, from)>, files: Vec<String> }
+pub fn boxes(design, statuses, files) -> Vec<BoxModel>
+pub fn lines(boxes: &[BoxModel], links: &[(from,to,what)], width: usize) -> Vec<Line>   // grid: box width 26–36, 7-col gap;
+// a link between neighbours in a row is drawn in the gap: label above, ───────▶ (or ◀───────) on the 3rd line.
+// Width < 64 → the existing list view.
+```
+
+## Communication
+- The blueprint re-derives on every frame from the store (chat parts, tool parts, diffs) and the recipe text, so no new network calls.
+- bake's CBSE prompt: "Asked for a design/architecture/blueprint → reply with ### Components / ### Interfaces / ### Communication in the recipe format (Mermaid optional)."
+
+## T31–T34 status (2026-10-09)
+- T31 ✓ chat designs are read: the recipe format, or a Mermaid graph (unit tests). Live: the ESP32 session shows "from chat design" with 11 components.
+- T32 ✓ files from write/edit calls when there is no git diff. Live: `esp32_stub.c`, `cloud_server_stub.py` and `client_stub.html` are listed as "written".
+- T33 ✓ grid of boxes with ◇ interfaces, ▶/◀ ports and labelled ──▶ arrows between neighbours (unit test). Live on the ESP32 design at 158 columns (4 per row). Under 64 columns the list view is used.
+- T34 ✓ bake's CBSE prompt asks for designs in the Components/Interfaces/Communication format.

@@ -38,7 +38,7 @@ Options: `aioven [dir] [-s <id> | -c] [--model provider/model] [--agent bake|rec
 | Ctrl+↑ | focus chat, then blueprint (↑↓ / j k / PgUp PgDn / g G scroll; Esc or i back to typing) |
 | `[` `]` in the focused blueprint | select a changed file; Enter shows its diff (Esc back) |
 | Mouse wheel | scroll chat or blueprint under the pointer |
-| Ctrl+G (or Alt+B) | full-height blueprint (Esc returns); tmux uses Ctrl+B as its prefix |
+| Ctrl+G (or Alt+B) | full-height blueprint: boxes with interfaces (◇) and ports (▶ out, ◀ in), arrows between neighbours. Its source is the recipe, else the latest design in the chat (recipe format or Mermaid), else the changed files. Esc returns. |
 | Alt+S | next skill tab |
 | Esc | stop the agent you're viewing (asks y/n); on an idle subagent tab, back to main |
 | Ctrl+X | stop all busy agents (asks y/n) |

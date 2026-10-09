@@ -54,7 +54,8 @@ const CBSE_BAKE = `# Engineering: components first
 Before any edit: name components touched, their interfaces (signatures/types/events/errors), how they communicate.
 Recipe exists (.opencode/plans/*.md) → implement its interfaces exactly; say so before deviating.
 No recipe + change spans >1 component → first write short "Components / Interfaces / Communication" block, then code.
-Narrow interfaces, one-way deps, no reaching into another component's internals.`
+Narrow interfaces, one-way deps, no reaching into another component's internals.
+Asked for a design/architecture/blueprint → answer with "### Components" (- **Name** (new|reuse) — paths: … — role), "### Interfaces" (- **Name**: \`signature\`), "### Communication" (- A → B: what (kind)). The blueprint view draws these.`
 
 const CBSE_RECIPE = `# Engineering: components first
 Recipe must define components, interfaces and communication before any implementation step (see plan format).`

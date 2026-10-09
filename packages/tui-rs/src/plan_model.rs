@@ -18,6 +18,116 @@ pub enum Status {
 }
 
 /// `- **Name** (new|reuse) — paths: a.ts, b/ — responsibility`, inside a `### Components` section.
+/// T31: a design from any markdown: components, interfaces (component, signature) and links (from, to, what).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Design {
+    pub components: Vec<Component>,
+    pub interfaces: Vec<(String, String)>,
+    pub links: Vec<(String, String, String)>,
+}
+
+impl Design {
+    pub fn is_empty(&self) -> bool {
+        self.components.is_empty()
+    }
+}
+
+/// The recipe format: `### Components` / `### Interfaces` / `### Communication`.
+pub fn design(markdown: &str) -> Design {
+    Design { components: parse_plan(markdown), interfaces: parse_interfaces(markdown), links: parse_communication(markdown) }
+}
+
+/// T31: the first ```mermaid graph/flowchart block → components (node labels) and links (edges with labels).
+pub fn mermaid(markdown: &str) -> Design {
+    let mut lines = markdown.lines().skip_while(|l| !l.trim_start().starts_with("```mermaid"));
+    lines.next();
+    let body: Vec<&str> = lines.take_while(|l| !l.trim_start().starts_with("```")).collect();
+    if !body.iter().any(|l| {
+        let t = l.trim_start();
+        t.starts_with("graph") || t.starts_with("flowchart")
+    }) {
+        return Design::default();
+    }
+    let mut labels: Vec<(String, String)> = Vec::new(); // (id, label) in order of appearance
+    let mut edges: Vec<(String, String, String)> = Vec::new();
+    for raw in body {
+        let line = raw.trim().trim_end_matches(';');
+        let skip = ["graph", "flowchart", "subgraph", "end", "style", "classDef", "class ", "click", "%%", "linkStyle", "direction"];
+        if line.is_empty() || skip.iter().any(|k| line.starts_with(k)) {
+            continue;
+        }
+        let mut rest = line;
+        let mut prev: Option<String> = None;
+        let mut label = String::new();
+        loop {
+            let Some((id, text, after)) = node(rest) else { break };
+            if !labels.iter().any(|(i, _)| *i == id) {
+                labels.push((id.clone(), text.unwrap_or_else(|| id.clone())));
+            } else if let Some(t) = text {
+                if let Some(entry) = labels.iter_mut().find(|(i, _)| *i == id) {
+                    entry.1 = t;
+                }
+            }
+            if let Some(p) = prev.take() {
+                edges.push((p, id.clone(), std::mem::take(&mut label)));
+            }
+            let Some((what, after)) = edge(after) else { break };
+            label = what;
+            prev = Some(id);
+            rest = after;
+        }
+    }
+    let name = |id: &str| labels.iter().find(|(i, _)| i == id).map(|(_, l)| l.clone()).unwrap_or_else(|| id.to_string());
+    Design {
+        components: labels.iter().map(|(_, l)| Component { name: l.clone(), new: true, paths: vec![] }).collect(),
+        interfaces: vec![],
+        links: edges.iter().map(|(a, b, w)| (name(a), name(b), w.clone())).collect(),
+    }
+}
+
+/// `ID`, `ID[Label]`, `ID(Label)`, `ID((Label))`, `ID{Label}`, `ID>Label]` at the start → (id, label, rest).
+fn node(s: &str) -> Option<(String, Option<String>, &str)> {
+    let s = s.trim_start();
+    let end = s.find(|c: char| !(c.is_alphanumeric() || c == '_')).unwrap_or(s.len());
+    if end == 0 {
+        return None;
+    }
+    let (id, rest) = s.split_at(end);
+    let close = match rest.chars().next() {
+        Some('[') => ']',
+        Some('(') => ')',
+        Some('{') => '}',
+        Some('>') => ']',
+        _ => return Some((id.to_string(), None, rest)),
+    };
+    let open_len = rest.chars().take_while(|c| "[({>".contains(*c)).count();
+    let inner = &rest[open_len..];
+    let stop = inner.find(close)?;
+    let label = inner[..stop].trim().trim_matches('"').to_string();
+    let after = inner[stop..].trim_start_matches([']', ')', '}']);
+    Some((id.to_string(), Some(label), after))
+}
+
+/// An edge at the start: `-->`, `---`, `-.->`, `==>`, `-- text -->`, `-->|text|` → (label, rest).
+fn edge(s: &str) -> Option<(String, &str)> {
+    let s = s.trim_start();
+    if !(s.starts_with('-') || s.starts_with('=') || s.starts_with('<')) {
+        return None;
+    }
+    let ends = ["-->", "==>", ".->", "---", "--o", "--x"];
+    // the arrow end is the earliest end marker that follows the opening dashes
+    let open = s.chars().take_while(|c| "-=.<".contains(*c)).count();
+    let (at, len) = ends.iter().filter_map(|e| s[open.saturating_sub(3).min(s.len())..].find(e).map(|i| (i + open.saturating_sub(3).min(s.len()), e.len()))).min()?;
+    let mut label = s[..at].trim_start_matches(['-', '=', '.', '<']).trim().to_string();
+    let mut rest = s[at + len..].trim_start_matches(['-', '>', '=']);
+    if let Some(r) = rest.trim_start().strip_prefix('|') {
+        let (t, after) = r.split_once('|')?;
+        label = t.trim().to_string();
+        rest = after;
+    }
+    Some((label.trim_matches('"').to_string(), rest))
+}
+
 pub fn parse_plan(markdown: &str) -> Vec<Component> {
     let lines: Vec<&str> = markdown.lines().collect();
     let heading = |l: &str| l.starts_with('#') && l.trim_start_matches('#').starts_with(' ');
@@ -76,16 +186,25 @@ fn parse_bullet(line: &str) -> Option<Component> {
     let rest = line.trim_start().strip_prefix("- ").or_else(|| line.trim_start().strip_prefix("* "))?;
     let rest = rest.strip_prefix("**")?;
     let (name, rest) = rest.split_once("**")?;
-    let rest = rest.trim_start().strip_prefix('(')?;
-    let (kind, rest) = rest.split_once(')')?;
-    let new = match kind.to_lowercase().as_str() {
-        "new" => true,
-        "reuse" => false,
-        _ => return None,
+    let name = name.trim().trim_end_matches(':').trim();
+    // T31: kind and paths are optional (designs written in chat often leave them out)
+    let (new, rest) = match rest.trim_start().strip_prefix('(').and_then(|r| r.split_once(')')) {
+        Some((kind, rest)) if kind.eq_ignore_ascii_case("reuse") => (false, rest),
+        Some((kind, rest)) if kind.eq_ignore_ascii_case("new") => (true, rest),
+        _ => (true, rest),
     };
-    let rest = rest.trim_start().trim_start_matches(['—', '–', '-']).trim_start();
+    if name.is_empty() {
+        return None;
+    }
+    let rest = rest.trim_start().trim_start_matches([':', '—', '–', '-']).trim_start();
     let lower = rest.to_lowercase();
-    let after = if lower.starts_with("paths:") { &rest[6..] } else if lower.starts_with("path:") { &rest[5..] } else { return None };
+    let after = if lower.starts_with("paths:") {
+        &rest[6..]
+    } else if lower.starts_with("path:") {
+        &rest[5..]
+    } else {
+        return Some(Component { name: name.to_string(), new, paths: vec![] });
+    };
     // paths run until the next " — " (or " - ") separator
     let paths_text = [" — ", " – ", " - "].iter().filter_map(|sep| after.find(sep)).min().map_or(after, |i| &after[..i]);
     let paths = paths_text
@@ -93,7 +212,7 @@ fn parse_bullet(line: &str) -> Option<Component> {
         .map(|p| p.trim().trim_matches('`').to_string())
         .filter(|p| !p.is_empty())
         .collect();
-    Some(Component { name: name.trim().to_string(), new, paths })
+    Some(Component { name: name.to_string(), new, paths })
 }
 
 fn covers(path: &str, file: &str) -> bool {
@@ -154,6 +273,27 @@ pub fn infer(files: &[FileDiff]) -> Vec<Component> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mermaid_nodes_and_labelled_edges() {
+        let md = "text\n```mermaid\ngraph TD\n    subgraph Net\n    A[User Device (Phone/PC)] -- Audio Stream --> B(Cloud Server)\n    B -->|text| C{LLM}\n    C --> D((TTS))\n    E[ESP32 Mic] -.-> B\n    end\n```";
+        let d = mermaid(md);
+        let names: Vec<&str> = d.components.iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(names, ["User Device (Phone/PC)", "Cloud Server", "LLM", "TTS", "ESP32 Mic"]);
+        assert_eq!(d.links[0], ("User Device (Phone/PC)".into(), "Cloud Server".into(), "Audio Stream".into()));
+        assert_eq!(d.links[1], ("Cloud Server".into(), "LLM".into(), "text".into()));
+        assert_eq!(d.links[2].2, "");
+        assert_eq!(d.links[3].0, "ESP32 Mic");
+        assert!(mermaid("no diagram").is_empty());
+    }
+
+    #[test]
+    fn lenient_component_bullets() {
+        let md = "### Components\n- **Cloud Server** — Flask app\n- **ESP32:** firmware\n- **Api** (reuse) — paths: src/api — calls";
+        let c = parse_plan(md);
+        assert_eq!(c.iter().map(|c| (c.name.as_str(), c.new)).collect::<Vec<_>>(), [("Cloud Server", true), ("ESP32", true), ("Api", false)]);
+        assert_eq!(c[2].paths, ["src/api"]);
+    }
 
     const PLAN: &str = "# Retry\n\n## Architecture\n### Components\n- **RetryPolicy** (new) — paths: src/retry.ts — backoff\n- **FetchClient** (reuse) — paths: `src/client.ts`, src/http/ — calls retry\n* **ClientTests** (new) - paths: test/client.test.ts - tests\n- not a component\n\n### Interfaces\n- **Ignored** (new) — paths: x.ts — no\n";
 

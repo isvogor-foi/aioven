@@ -2,6 +2,7 @@
 
 mod blueprint;
 mod chat;
+mod diagram;
 mod diff;
 mod dialogs;
 mod popups;
