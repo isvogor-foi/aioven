@@ -215,6 +215,10 @@ impl Api {
             })
             .collect())
     }
+    /// Reload the project instance so new provider credentials take effect (as the old UI did after a login).
+    pub async fn reload_instance(&self) -> Result<()> {
+        self.post("/instance/dispose", json!({})).await.map(|_| ())
+    }
     pub async fn set_api_key(&self, provider: &str, key: &str) -> Result<()> {
         let res = self.http.put(self.url(&format!("/auth/{provider}"))).json(&json!({ "type": "api", "key": key })).send().await?;
         res.error_for_status()?;

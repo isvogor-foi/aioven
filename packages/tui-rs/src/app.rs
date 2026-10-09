@@ -534,7 +534,10 @@ impl App {
                 let label = name(&provider);
                 tokio::spawn(async move {
                     let _ = tx.send(match api.set_api_key(&provider, &key).await {
-                        Ok(()) => NetMsg::Connected(label),
+                        Ok(()) => match api.reload_instance().await {
+                            Ok(()) => NetMsg::Connected(label),
+                            Err(e) => NetMsg::Error(format!("saved, but reloading providers failed: {e:#} (restart aioven)")),
+                        },
                         Err(e) => NetMsg::ConnectStep(Step::Busy(format!("failed: {e:#} (esc)"))),
                     });
                 });
@@ -558,7 +561,10 @@ impl App {
                             if auto {
                                 // auto methods finish once the browser login completes
                                 let _ = tx.send(match api.oauth_callback(&provider, method, None).await {
-                                    Ok(()) => NetMsg::Connected(label),
+                                    Ok(()) => match api.reload_instance().await {
+                            Ok(()) => NetMsg::Connected(label),
+                            Err(e) => NetMsg::Error(format!("saved, but reloading providers failed: {e:#} (restart aioven)")),
+                        },
                                     Err(e) => NetMsg::ConnectStep(Step::Busy(format!("failed: {e:#} (esc)"))),
                                 });
                             }
@@ -573,7 +579,10 @@ impl App {
                 let label = name(&provider);
                 tokio::spawn(async move {
                     let _ = tx.send(match api.oauth_callback(&provider, method, code).await {
-                        Ok(()) => NetMsg::Connected(label),
+                        Ok(()) => match api.reload_instance().await {
+                            Ok(()) => NetMsg::Connected(label),
+                            Err(e) => NetMsg::Error(format!("saved, but reloading providers failed: {e:#} (restart aioven)")),
+                        },
                         Err(e) => NetMsg::ConnectStep(Step::Busy(format!("failed: {e:#} (esc)"))),
                     });
                 });
