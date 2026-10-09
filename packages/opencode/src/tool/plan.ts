@@ -26,7 +26,19 @@ export const PlanExitTool = Tool.define(
         Effect.gen(function* () {
           const instance = yield* InstanceState.context
           const info = yield* session.get(ctx.sessionID)
-          const plan = path.relative(instance.worktree, Session.plan(info, instance))
+          const file = Session.plan(info, instance)
+          const plan = path.relative(instance.worktree, file)
+          // T39: the recipe must exist with its architecture before baking can start (the blueprint reads it)
+          const text = yield* Effect.promise(async () => {
+            const f = Bun.file(file)
+            return (await f.exists()) ? await f.text() : ""
+          })
+          if (!/^#{2,4} .*components/im.test(text))
+            return yield* Effect.fail(
+              new Error(
+                `Recipe file missing or without a "### Components" section. Write ${file} with ### Components, ### Interfaces and ### Communication (see the plan format), then call plan_exit again.`,
+              ),
+            )
           const answers = yield* question.ask({
             sessionID: ctx.sessionID,
             questions: [

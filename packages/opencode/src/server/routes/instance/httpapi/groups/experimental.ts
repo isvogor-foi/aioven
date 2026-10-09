@@ -50,6 +50,10 @@ const AIOvenAgentModel = Schema.Struct({
   model: Schema.optional(Schema.String),
   source: Schema.Literals(["agent", "tier", "default"]),
 }).annotate({ identifier: "AIOvenAgentModel" })
+const AIOvenRecipe = Schema.Struct({
+  path: Schema.String,
+  content: Schema.optional(Schema.String),
+}).annotate({ identifier: "AIOvenRecipe" })
 const AIOvenUsageResponse = Schema.Struct({
   first: Schema.optionalKey(Schema.String),
   days: Schema.mutable(Schema.Array(AIOvenUsageDay)),
@@ -122,6 +126,7 @@ export const ExperimentalPaths = {
   aiovenUsage: "/experimental/aioven/usage",
   aiovenDiff: "/experimental/aioven/session/:sessionID/diff",
   aiovenAgents: "/experimental/aioven/agents",
+  aiovenRecipe: "/experimental/aioven/session/:sessionID/recipe",
   console: "/experimental/console",
   consoleOrgs: "/experimental/console/orgs",
   consoleSwitch: "/experimental/console/switch",
@@ -177,6 +182,17 @@ export const ExperimentalApi = HttpApi.make("experimental")
             identifier: "experimental.aioven.agents",
             summary: "AIOven agents",
             description: "The AIOven agents with recommended size, chosen size and resolved model.",
+          }),
+        ),
+        HttpApiEndpoint.get("aiovenRecipe", ExperimentalPaths.aiovenRecipe, {
+          params: { sessionID: SessionID },
+          query: WorkspaceRoutingQuery,
+          success: described(AIOvenRecipe, "The session's recipe (plan) file"),
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.aioven.recipe",
+            summary: "AIOven session recipe",
+            description: "Path of the session's recipe file (inside the project for git repos, else in the data dir) and its content when it exists.",
           }),
         ),
         HttpApiEndpoint.get("console", ExperimentalPaths.console, {

@@ -129,30 +129,39 @@ fn edge(s: &str) -> Option<(String, &str)> {
 }
 
 pub fn parse_plan(markdown: &str) -> Vec<Component> {
-    let lines: Vec<&str> = markdown.lines().collect();
-    let heading = |l: &str| l.starts_with('#') && l.trim_start_matches('#').starts_with(' ');
-    let level = |l: &str| l.chars().take_while(|c| *c == '#').count();
-    let Some(start) = lines.iter().position(|l| heading(l) && (2..=4).contains(&level(l)) && l.to_lowercase().contains("components")) else {
-        return vec![];
+    // T40: a "components" section, else an "architecture" one (chat designs); only top-level bullets are components
+    let components = |word| -> Vec<Component> {
+        section(markdown, word).into_iter().filter(|l| l.len() - l.trim_start().len() <= 1).filter_map(parse_bullet).collect()
     };
-    let lvl = level(lines[start]);
-    lines[start + 1..]
-        .iter()
-        .take_while(|l| !(heading(l) && level(l) <= lvl))
-        .filter_map(|l| parse_bullet(l))
-        .collect()
+    match components("component") {
+        c if !c.is_empty() => c,
+        _ => components("architecture"),
+    }
 }
 
-/// Lines of the first `##`–`####` section whose heading contains `word`.
+/// Heading level of a line: `#`–`######` → 1–6; a whole-line bold label (`**Components**`, `**1. Architecture:**`,
+/// `1. **Components:**`) → 3 (T40: chat designs often use these instead of markdown headings).
+fn heading_level(line: &str) -> Option<usize> {
+    let hashes = line.chars().take_while(|c| *c == '#').count();
+    if (1..=6).contains(&hashes) && line[hashes..].starts_with(' ') {
+        return Some(hashes);
+    }
+    let t = line.trim();
+    let t = t.trim_start_matches(|c: char| c.is_ascii_digit()).trim_start_matches(". ").trim_start();
+    let whole_bold = t.len() > 4 && t.starts_with("**") && (t.ends_with("**") || t.ends_with("**:") || t.ends_with(":**"));
+    // a bullet ("- **x**", "* **x**") is a list item, not a heading
+    let bullet = ["- ", "* "].iter().any(|b| line.trim_start().starts_with(b));
+    (whole_bold && !bullet).then_some(3)
+}
+
+/// Lines of the first heading section (markdown or bold label) whose heading contains `word`.
 fn section<'a>(markdown: &'a str, word: &str) -> Vec<&'a str> {
     let lines: Vec<&str> = markdown.lines().collect();
-    let heading = |l: &str| l.starts_with('#') && l.trim_start_matches('#').starts_with(' ');
-    let level = |l: &str| l.chars().take_while(|c| *c == '#').count();
-    let Some(start) = lines.iter().position(|l| heading(l) && (2..=4).contains(&level(l)) && l.to_lowercase().contains(word)) else {
+    let Some(start) = lines.iter().position(|l| heading_level(l).is_some_and(|h| h >= 2) && l.to_lowercase().contains(word)) else {
         return vec![];
     };
-    let lvl = level(lines[start]);
-    lines[start + 1..].iter().copied().take_while(|l| !(heading(l) && level(l) <= lvl)).collect()
+    let lvl = heading_level(lines[start]).unwrap_or(3);
+    lines[start + 1..].iter().copied().take_while(|l| !heading_level(l).is_some_and(|h| h <= lvl)).collect()
 }
 
 /// `- **Component**: `signature`` bullets of the `### Interfaces` section → (component, signature).
@@ -184,7 +193,7 @@ pub fn parse_communication(markdown: &str) -> Vec<(String, String, String)> {
 
 fn parse_bullet(line: &str) -> Option<Component> {
     let rest = line.trim_start().strip_prefix("- ").or_else(|| line.trim_start().strip_prefix("* "))?;
-    let rest = rest.strip_prefix("**")?;
+    let rest = rest.trim_start().strip_prefix("**")?;
     let (name, rest) = rest.split_once("**")?;
     let name = name.trim().trim_end_matches(':').trim();
     // T31: kind and paths are optional (designs written in chat often leave them out)
@@ -285,6 +294,16 @@ mod tests {
         assert_eq!(d.links[2].2, "");
         assert_eq!(d.links[3].0, "ESP32 Mic");
         assert!(mermaid("no diagram").is_empty());
+    }
+
+    #[test]
+    fn bold_architecture_heading_from_chat() {
+        let md = "Here's a plan:\n\n**1. System Architecture Proposal:**\n\n*   **ESP32 (Edge Device):**\n    *   **Role:** Audio capture\n*   **Backend Server (Local/Cloud):**\n    *   **Role:** STT\n\n**2. Key Components and Data Flow:**\n\n1. **User Speaks:** you talk";
+        let names: Vec<String> = parse_plan(md).into_iter().map(|c| c.name).collect();
+        assert_eq!(names, ["ESP32 (Edge Device)", "Backend Server (Local/Cloud)"]);
+        // a recipe's "## Architecture" with "### Components" uses the components subsection, not the interface bullets
+        let recipe = "## Architecture\n### Components\n- **Api** (new) — paths: src/api — x\n### Interfaces\n- **Api**: `get()`";
+        assert_eq!(parse_plan(recipe).len(), 1);
     }
 
     #[test]

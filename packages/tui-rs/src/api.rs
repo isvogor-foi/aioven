@@ -144,6 +144,11 @@ impl Api {
             })
             .collect())
     }
+    /// T38: the session's recipe file content (the server knows where it lives: project or data dir).
+    pub async fn recipe(&self, id: &str) -> Result<Option<String>> {
+        let v: Value = self.get(&format!("/experimental/aioven/session/{id}/recipe")).await?;
+        Ok(v.get("content").and_then(Value::as_str).map(str::to_string))
+    }
     /// T28: AIOven agents with size and resolved model.
     pub async fn agent_models(&self) -> Result<Vec<AgentModel>> {
         self.get("/experimental/aioven/agents").await
@@ -265,17 +270,5 @@ impl Api {
     }
     pub async fn question_reject(&self, request: &str) -> Result<()> {
         self.post(&format!("/question/{request}/reject"), json!({})).await.map(|_| ())
-    }
-    /// Text content of a project file (e.g. the recipe), or None when missing/binary.
-    pub async fn read_file(&self, path: &str) -> Result<Option<String>> {
-        let mut url = self.url("/file/content");
-        url.query_pairs_mut().append_pair("path", path);
-        let res = self.http.get(url).send().await?;
-        if !res.status().is_success() {
-            return Ok(None);
-        }
-        let v: Value = res.json().await?;
-        Ok((v.get("type").and_then(Value::as_str) == Some("text"))
-            .then(|| v.get("content").and_then(Value::as_str).unwrap_or("").to_string()))
     }
 }

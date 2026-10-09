@@ -1005,3 +1005,30 @@ Communication: none new. Everything derives from the store (status, messages) on
 - status line: `⠋ bake working 5s`, back to `bake M fake` when idle.
 
 There is a render test (`working_agent_is_shown_in_chat_status_and_agents`).
+
+---
+
+# T38–T41 Recipes that always reach the blueprint — design (confirmed 2026-10-09)
+
+Problem seen (Gemini flash-lite, `~/temp/test1`, no git): the recipe path was `~/.local/share/opencode/plans/…` (non-git), but the client only read `.opencode/plans/`. The model never wrote the file, and `plan_exit` didn't check for it.
+
+## Interfaces
+```ts
+// T38 server: GET /experimental/aioven/session/:sessionID/recipe → { path: string; content?: string }
+//   path = Session.plan(info, instance) (git: <worktree>/.opencode/plans, else <data>/plans); content when the file exists
+// T39 tool/plan.ts plan_exit: before asking the user, read the plan file;
+//   missing or no "### Components" → throw Error("Recipe file missing … write <path> with ### Components / ### Interfaces / ### Communication, then call plan_exit again")
+// T41 aioven/index.ts CBSE_RECIPE: write the file early; ≤1 round of questions; on approval ensure the file exists, then plan_exit
+```
+```rust
+// T38 Api::recipe(session) -> (String, Option<String>); App::refresh_recipe uses it (no client-side path guessing)
+// T40 plan_model::section: also treats **bold** lines and `N.` numbered bold lines as headings;
+//     components section heading contains "component" or "architecture";
+//     parse_plan only reads top-level bullets (indent ≤ 1) — sub-points like "**Role:**" are skipped
+```
+
+## T38–T41 status (2026-10-09)
+- T38 ✓ The client reads the recipe through `GET /experimental/aioven/session/:id/recipe`, which works for non-git projects (plans in the data dir). It also re-reads after a write/edit.
+- T39 ✓ `plan_exit` fails without a recipe file that has `### Components`. Live (fake model, non-git): the first `plan_exit` was rejected; the model wrote the file at the path from the error; the second `plan_exit` asked "Recipe ready"; the blueprint drew it from the recipe, with interface, ports and arrow.
+- T40 ✓ Bold or numbered headings and an "architecture" fallback when the components section has no components. Live: the user's flash-lite session shows 3 components "from chat design".
+- T41 ✓ CBSE_RECIPE: write the file early, at most one round of questions, and the file must exist before plan_exit.

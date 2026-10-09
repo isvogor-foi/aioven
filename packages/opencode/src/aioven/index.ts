@@ -58,7 +58,8 @@ Narrow interfaces, one-way deps, no reaching into another component's internals.
 Asked for a design/architecture/blueprint → answer with "### Components" (- **Name** (new|reuse) — paths: … — role), "### Interfaces" (- **Name**: \`signature\`), "### Communication" (- A → B: what (kind)). The blueprint view draws these.`
 
 const CBSE_RECIPE = `# Engineering: components first
-Recipe must define components, interfaces and communication before any implementation step (see plan format).`
+Recipe must define components, interfaces and communication before any implementation step (see plan format).
+Write the recipe file as soon as you have a design; ask at most one round of questions first. When the user approves, make sure the file exists, then call plan_exit.`
 
 export function cbse(agent: string) {
   if (agent === "bake") return CBSE_BAKE

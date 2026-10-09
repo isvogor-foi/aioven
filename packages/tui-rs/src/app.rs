@@ -736,11 +736,12 @@ impl App {
     }
 
     pub fn refresh_recipe(&self) {
-        let Some(s) = self.store.sessions.get(&self.root) else { return };
-        let path = format!(".opencode/plans/{}-{}.md", s.time.created, s.slug);
-        let (api, tx) = (self.api.clone(), self.tx.clone());
+        if self.root.is_empty() {
+            return;
+        }
+        let (api, tx, root) = (self.api.clone(), self.tx.clone(), self.root.clone());
         tokio::spawn(async move {
-            let _ = tx.send(NetMsg::Recipe(api.read_file(&path).await.ok().flatten()));
+            let _ = tx.send(NetMsg::Recipe(api.recipe(&root).await.ok().flatten()));
         });
     }
 
@@ -860,7 +861,11 @@ impl App {
     }
 
     pub fn on_event(&mut self, event: Event) {
-        let todos_changed = matches!(&event, Event::TodoUpdated { session_id, .. } if *session_id == self.root);
+        // the recipe changes when todos change or when the recipe agent writes/edits its file (T38)
+        let todos_changed = matches!(&event, Event::TodoUpdated { session_id, .. } if *session_id == self.root)
+            || matches!(&event, Event::PartUpdated(p) if p.session_id == self.root
+                && matches!(&p.kind, PartKind::Tool { tool, state, .. }
+                    if ["write", "edit"].contains(&tool.as_str()) && matches!(state, crate::types::ToolState::Completed { .. })));
         // the server's live diff event is empty (summary resets it); re-read the diff after edits and when idle
         let diff_changed = !self.root.is_empty()
             && match &event {

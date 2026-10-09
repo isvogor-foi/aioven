@@ -56,6 +56,17 @@ export const experimentalHandlers = HttpApiBuilder.group(InstanceHttpApi, "exper
       return AIOvenAgents.list({ settings: cfg.aioven, agents: yield* agents.list(), defaultModel: cfg.model })
     })
 
+    const aiovenRecipe = Effect.fn("ExperimentalHttpApi.aiovenRecipe")(function* (ctx: { params: { sessionID: SessionID } }) {
+      const instance = yield* InstanceState.context
+      const info = yield* sessions.get(ctx.params.sessionID).pipe(Effect.orDie)
+      const file = Session.plan(info, instance)
+      const content = yield* Effect.promise(async () => {
+        const f = Bun.file(file)
+        return (await f.exists()) ? await f.text() : undefined
+      })
+      return { path: file, content }
+    })
+
     const capabilities = Effect.fn("ExperimentalHttpApi.capabilities")(function* () {
       return { backgroundSubagents: flags.experimentalBackgroundSubagents }
     })
@@ -200,6 +211,7 @@ export const experimentalHandlers = HttpApiBuilder.group(InstanceHttpApi, "exper
       .handle("aiovenUsage", aiovenUsage)
       .handle("aiovenDiff", aiovenDiff)
       .handle("aiovenAgents", aiovenAgents)
+      .handle("aiovenRecipe", aiovenRecipe)
       .handle("console", getConsole)
       .handle("consoleOrgs", listConsoleOrgs)
       .handle("consoleSwitch", switchConsole)
