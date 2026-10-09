@@ -194,7 +194,8 @@ pub fn map_key(key: KeyEvent, ctx: &KeyContext) -> Option<Action> {
         KeyCode::Char('s') if alt => Some(Action::NextSkill),
         KeyCode::Char('x') if ctrl => Some(Action::StopAll),
         KeyCode::Char('o') if ctrl => Some(Action::ToggleDetail),
-        KeyCode::Enter if shift || alt => Some(Action::Send),
+        // only Shift+Enter sends; Enter, Alt+Enter and Ctrl+Enter add a new line
+        KeyCode::Enter if shift && !alt && !ctrl => Some(Action::Send),
         KeyCode::Esc if !ctx.in_chat => Some(Action::BackToChat),
         KeyCode::Esc => Some(Action::StopAsk),
         KeyCode::BackTab => Some(Action::ToggleAgent),
@@ -230,7 +231,8 @@ mod tests {
     fn enter_and_esc() {
         assert!(matches!(map_key(k(KeyCode::Enter, KeyModifiers::NONE), &CHAT), Some(Action::Input(_))));
         assert_eq!(map_key(k(KeyCode::Enter, KeyModifiers::SHIFT), &CHAT), Some(Action::Send));
-        assert_eq!(map_key(k(KeyCode::Enter, KeyModifiers::ALT), &CHAT), Some(Action::Send));
+        assert!(matches!(map_key(k(KeyCode::Enter, KeyModifiers::ALT), &CHAT), Some(Action::Input(_))));
+        assert!(matches!(map_key(k(KeyCode::Enter, KeyModifiers::CONTROL), &CHAT), Some(Action::Input(_))));
         assert_eq!(map_key(k(KeyCode::Esc, KeyModifiers::NONE), &CHAT), Some(Action::StopAsk));
         let blueprint = KeyContext { in_chat: false, ..CHAT };
         assert_eq!(map_key(k(KeyCode::Esc, KeyModifiers::NONE), &blueprint), Some(Action::BackToChat));

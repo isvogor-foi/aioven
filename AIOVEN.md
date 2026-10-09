@@ -24,7 +24,7 @@ Options: `aioven [dir] [-s <id> | -c] [--model provider/model] [--agent bake|rec
 | Key | Action |
 |---|---|
 | Enter | new line |
-| Shift+Enter / Alt+Enter | send |
+| Shift+Enter | send (Enter, Alt+Enter and Ctrl+Enter add a new line) |
 | Ctrl+0–9 (or Alt+0–9) | open tab N; never types into the input |
 | `/` or `\` at line start | skills (✦) and commands; ↑↓ choose, Tab complete, Enter run, Esc close |
 | `/connect` | log in to a model provider (API key or browser login) |
@@ -58,7 +58,7 @@ set -s extended-keys on
 set -as terminal-features '*:extkeys'
 ```
 
-If your terminal can't tell Shift+Enter apart from Enter, use Alt+Enter to send.
+Inside tmux, Shift+Enter needs `set -s extended-keys on` in `~/.tmux.conf`.
 
 ## Agents
 

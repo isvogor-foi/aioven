@@ -133,7 +133,7 @@ impl App {
     pub fn new(api: Api, root: Option<Session>, tx: UnboundedSender<NetMsg>) -> App {
         let mut input = TextArea::default();
         input.set_cursor_line_style(ratatui::style::Style::default());
-        input.set_placeholder_text("Ask anything…  (Enter = new line, Shift/Alt+Enter = send)");
+        input.set_placeholder_text("Ask anything…  (Enter = new line, Shift+Enter = send)");
         let id = root.as_ref().map(|s| s.id.clone()).unwrap_or_default();
         let mut store = Store::default();
         if let Some(root) = root {
