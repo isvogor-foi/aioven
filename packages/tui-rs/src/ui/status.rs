@@ -14,7 +14,16 @@ pub fn render(f: &mut Frame, area: Rect, app: &App) {
     let tier = budget::tier(&app.store.config, &app.agent).map(|t| t[..1].to_uppercase()).unwrap_or_default();
     let model = derive::model_name(&app.store, &app.root).unwrap_or_default();
     let model = app.model.as_ref().map(|(_, m)| m.clone()).unwrap_or(model);
-    let left = format!(" {} {tier} {model}", app.agent);
+    // T36: while agents work the left part says who, for how long, and how many subagents help
+    let workers = derive::workers(&app.store, &app.tabs(), |_| None);
+    let left = match workers.first() {
+        Some(w) => {
+            let more = workers.len() - 1;
+            let extra = if more > 0 { format!(" (+{more} subagent{})", if more > 1 { "s" } else { "" }) } else { String::new() };
+            format!(" {} {} working {}{extra}", crate::ui::ticker::spinner(app.now), w.agent, derive::seconds(app.now - w.since))
+        }
+        None => format!(" {} {tier} {model}", app.agent),
+    };
     // most important first; drop from the end until the line fits
     let all = ["⇧⏎ send", "ctrl+p menu", "ctrl+0-9 tabs", "ctrl+g blueprint", "/ skills", "ctrl+↑ focus"];
     let room_for_hints = (area.width as usize).saturating_sub(left.chars().count() + 4);

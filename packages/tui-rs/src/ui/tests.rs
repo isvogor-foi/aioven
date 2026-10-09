@@ -114,3 +114,24 @@ async fn agents_section_and_models_popup() {
     let s = screen(&mut a, 160, 40);
     assert!(s.contains("PANTRY MODEL") && s.contains("★ Recommended: small → default model"), "{s}");
 }
+
+#[test]
+fn working_agent_is_shown_in_chat_status_and_agents() {
+    use crate::types::{AssistantMessage, Message, SessionStatus, UserMessage};
+    let mut a = app(Some(session("ses_1")));
+    a.now = 20_000;
+    a.store.status.insert("ses_1".into(), SessionStatus::Busy);
+    let user = Message::User(UserMessage { id: "msg_1".into(), session_id: "ses_1".into(), ..Default::default() });
+    let mut asst = AssistantMessage { id: "msg_2".into(), session_id: "ses_1".into(), agent: "bake".into(), model_id: "fake".into(), ..Default::default() };
+    asst.time.created = 8_000;
+    let mut user = user;
+    if let Message::User(u) = &mut user {
+        u.time.created = 8_000;
+    }
+    a.store.messages.insert("ses_1".into(), vec![user, Message::Assistant(asst)]);
+    a.agent_models = vec![AgentModel { name: "bake".into(), mode: "primary".into(), recommended: "medium".into(), tier: "medium".into(), model: Some("x/fake".into()), source: "tier".into() }];
+    let s = screen(&mut a, 170, 40);
+    assert!(s.contains("bake · fake — preheating 12s · esc stop"), "{s}");
+    assert!(s.lines().last().unwrap().contains("bake working 12s"), "{s}");
+    assert!(s.contains("bake        M 12s · fake"), "{s}");
+}

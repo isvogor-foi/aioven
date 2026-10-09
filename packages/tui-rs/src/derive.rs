@@ -79,6 +79,49 @@ pub fn task_sessions(store: &Store, session: &str) -> Vec<String> {
 }
 
 /// Tab order: index 0 = root, 1..=9 = direct children by creation; busy children win when there are more.
+/// T35: an agent that is busy right now.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Worker {
+    pub session: String,
+    pub agent: String,
+    pub model: Option<String>,
+    pub wait: Wait,
+    /// when the current turn started (last user message, else the session)
+    pub since: i64,
+    /// output tokens streamed so far in this turn
+    pub tokens: Option<usize>,
+}
+
+/// T35: busy sessions among `tabs` (root first) with agent, model, state and turn start.
+pub fn workers(store: &Store, tabs: &[String], live: impl Fn(&str) -> Option<usize>) -> Vec<Worker> {
+    tabs.iter()
+        .enumerate()
+        .filter_map(|(i, id)| {
+            let wait = wait_of(store, id);
+            if !wait.is_busy() {
+                return None;
+            }
+            let msgs = store.messages(id);
+            let since = msgs
+                .iter()
+                .rev()
+                .find(|m| matches!(m, Message::User(_)))
+                .or(msgs.first())
+                .map(|m| m.created())
+                .or_else(|| store.sessions.get(id).map(|s| s.time.created))
+                .unwrap_or(0);
+            Some(Worker {
+                session: id.clone(),
+                agent: agent_name(store, id, i),
+                model: model_name(store, id),
+                wait,
+                since,
+                tokens: live(id),
+            })
+        })
+        .collect()
+}
+
 /// T31: newest agent message in `root` that holds a design (recipe format first, else a Mermaid graph).
 pub fn chat_design(store: &Store, root: &str) -> Option<crate::plan_model::Design> {
     visible(store, root).iter().rev().filter(|m| m.assistant().is_some()).find_map(|m| {

@@ -79,16 +79,14 @@ pub fn render(f: &mut Frame, area: Rect, app: &App) {
     }
 
     // T28 AGENTS: every AIOven agent with its size and model, always shown
-    let busy: Vec<String> = ids
-        .iter()
-        .enumerate()
-        .filter(|(_, id)| app.wait(id).is_busy())
-        .map(|(i, id)| derive::agent_name(&app.store, id, i))
-        .collect();
+    let workers = derive::workers(&app.store, &ids, |id| app.live_output(id));
     let agents: Vec<Line> = if app.agent_models.is_empty() {
         vec![Line::from(Span::styled("loading…", Theme::muted()))]
     } else {
-        app.agent_models.iter().map(|a| agent_line(a, busy.contains(&a.name), inner)).collect()
+        app.agent_models
+            .iter()
+            .map(|a| agent_line(a, workers.iter().find(|w| w.agent == a.name).map(|w| app.now - w.since), app.now, inner))
+            .collect()
     };
 
     let agents_h = agents.len() as u16 + 2;
@@ -102,15 +100,27 @@ pub fn render(f: &mut Frame, area: Rect, app: &App) {
     f.render_widget(Paragraph::new(run).block(panel("RUNNING")), parts[2]);
 }
 
-/// `● pantry  S gemini-flash`: dot lit while running; size letter (★ colour when it is the recommended size);
-/// model dimmed when it is the server default.
-pub fn agent_line(a: &crate::types::AgentModel, running: bool, width: usize) -> Line<'static> {
+/// `○ pantry  S gemini-flash`; while it works (T37): `⠇ pantry  S 12s · gemini-flash` with a bold aqua name.
+/// Size letter green = recommended size, yellow = changed; model dimmed when it is the server default.
+pub fn agent_line(a: &crate::types::AgentModel, busy_ms: Option<i64>, now: i64, width: usize) -> Line<'static> {
     let size = a.tier.chars().next().unwrap_or('?').to_ascii_uppercase();
     let model = a.model.as_deref().map(|m| m.rsplit('/').next().unwrap_or(m).to_string()).unwrap_or_else(|| "auto".into());
     let size_color = if a.tier == a.recommended { Theme::c().green } else { Theme::c().yellow };
+    let (mark, name_style) = match busy_ms {
+        Some(_) => (
+            format!("{} ", crate::ui::ticker::spinner(now)),
+            Style::default().fg(Theme::c().aqua).add_modifier(Modifier::BOLD),
+        ),
+        None => ("○ ".to_string(), Theme::muted()),
+    };
+    let name = fit(&a.name, 11);
+    let model = match busy_ms {
+        Some(ms) => format!("{} · {model}", derive::seconds(ms)),
+        None => model,
+    };
     Line::from(vec![
-        Span::styled(if running { "● " } else { "○ " }, Style::default().fg(if running { Theme::c().aqua } else { Theme::c().dim })),
-        Span::styled(format!("{:<11} ", fit(&a.name, 11)), Theme::text()),
+        Span::styled(mark, Style::default().fg(if busy_ms.is_some() { Theme::c().aqua } else { Theme::c().dim })),
+        Span::styled(format!("{name:<11} "), name_style),
         Span::styled(format!("{size} "), Style::default().fg(size_color).add_modifier(Modifier::BOLD)),
         Span::styled(
             fit(&model, width.saturating_sub(16)),

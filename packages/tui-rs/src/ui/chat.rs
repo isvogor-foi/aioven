@@ -101,6 +101,37 @@ pub fn build(app: &App) -> Text<'static> {
             }
         }
     }
+    // T35: who is working, live, at the end of the transcript (retries are shown below instead)
+    let workers = derive::workers(&app.store, &app.tabs(), |id| app.live_output(id));
+    let root = workers.first().filter(|w| w.session == app.root).map(|w| w.agent.clone()).unwrap_or_else(|| "bake".into());
+    let shown: Vec<&derive::Worker> = workers
+        .iter()
+        .filter(|w| w.session == app.viewing || (app.viewing == app.root && w.session != app.root))
+        .filter(|w| !matches!(w.wait, derive::Wait::Retry { .. }))
+        .collect();
+    if !shown.is_empty() {
+        lines.push(Line::default());
+    }
+    for w in shown {
+        let who = if w.session == app.root { w.agent.clone() } else { format!("{} (for {root})", w.agent) };
+        let model = w.model.as_deref().map(|m| format!(" · {m}")).unwrap_or_default();
+        let tok = w.tokens.map(|t| format!(" · ↑{} tok", derive::tokens(t as f64))).unwrap_or_default();
+        lines.push(Line::from(vec![
+            Span::styled(format!("{} ", crate::ui::ticker::spinner(app.now)), Style::default().fg(Theme::c().aqua)),
+            Span::styled(who, Style::default().fg(Theme::c().aqua).add_modifier(Modifier::BOLD)),
+            Span::styled(format!("{model} — "), Theme::muted()),
+            Span::styled(derive::label(&w.wait, app.now), Theme::text()),
+            // labels of waits with their own timer (preheating 5s, tool:bash 3s) already carry the time
+            Span::styled(
+                match w.wait {
+                    derive::Wait::Model { .. } | derive::Wait::Tool { .. } | derive::Wait::Subagent { .. } => tok.clone(),
+                    _ => format!(" · {}{tok}", derive::seconds(app.now - w.since)),
+                },
+                Theme::muted(),
+            ),
+            Span::styled(if w.session == app.viewing { " · esc stop" } else { "" }, Style::default().fg(Theme::c().dim)),
+        ]));
+    }
     // T18: a stuck turn must say why (quota, auth, network…)
     if let derive::Wait::Retry { .. } = app.wait(&app.viewing) {
         lines.push(Line::default());

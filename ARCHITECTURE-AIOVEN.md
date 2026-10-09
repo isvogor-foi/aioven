@@ -980,3 +980,28 @@ pub fn lines(boxes: &[BoxModel], links: &[(from,to,what)], width: usize) -> Vec<
 - T32 ✓ files from write/edit calls when there is no git diff. Live: `esp32_stub.c`, `cloud_server_stub.py` and `client_stub.html` are listed as "written".
 - T33 ✓ grid of boxes with ◇ interfaces, ▶/◀ ports and labelled ──▶ arrows between neighbours (unit test). Live on the ESP32 design at 158 columns (4 per row). Under 64 columns the list view is used.
 - T34 ✓ bake's CBSE prompt asks for designs in the Components/Interfaces/Communication format.
+
+---
+
+# T35–T37 Who is working — design (confirmed 2026-10-09)
+
+Problem: busy agents showed only as a tab spinner, an AGENTS dot and a RUNNING line; the chat and status line, where the user looks, showed nothing.
+
+```rust
+// derive.rs (pure)
+pub struct Worker { pub session: String, pub agent: String, pub model: Option<String>, pub label: String /* derive::label */, pub elapsed_ms: i64, pub tokens: Option<usize> }
+pub fn workers(app_tabs: &[String], store, now, live: impl Fn(&str) -> Option<usize>) -> Vec<Worker>   // busy tabs, root first
+// T35 ui/chat.rs: viewed session busy → last line "⠇ bake · fake — <label> · ↑N tok · esc stop";
+//                 on the root tab, busy subagents add "⠇ pantry (for bake) — <label>"
+// T36 ui/status.rs: workers non-empty → "● bake working 12s (+N subagents)" in aqua (replaces "bake M model")
+// T37 ui/sidebar.rs agent_line(a, worker: Option<&Worker>, now): spinner + bold aqua name + elapsed when busy; dimmed when idle
+```
+Communication: none new. Everything derives from the store (status, messages) on each 100 ms frame.
+
+## T35–T37 status (2026-10-09)
+✓ Verified live with a slow fake model:
+- chat: `⠋ bake · fake — preheating 5s · esc stop`;
+- AGENTS: `⠋ bake  M 5s · fake` (bold aqua);
+- status line: `⠋ bake working 5s`, back to `bake M fake` when idle.
+
+There is a render test (`working_agent_is_shown_in_chat_status_and_agents`).
