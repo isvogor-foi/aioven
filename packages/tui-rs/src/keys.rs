@@ -26,6 +26,7 @@ pub enum Popup {
     Sessions,
     Rename,
     AgentModels,
+    Cheatsheet,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,6 +46,8 @@ pub struct KeyContext {
     pub usage: bool,
     /// P7: the diff view is open
     pub diff: bool,
+    /// T43: Ctrl+T was pressed; the next key picks a tab
+    pub leader: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -85,7 +88,52 @@ pub enum Action {
     MenuInput(KeyEvent),
     Quit,
     Input(KeyEvent),
+    /// T42: insert a line break in the input
+    Newline,
+    /// T43: Ctrl+T leader armed / cancelled; next tab
+    Leader,
+    LeaderCancel,
+    NextTab,
+    /// T44: show the keyboard cheatsheet
+    Cheatsheet,
 }
+
+/// T44: every binding, grouped; the single source for the cheatsheet popup.
+pub const CHEATSHEET: &[(&str, &[(&str, &str)])] = &[
+    ("Prompt", &[
+        ("Enter", "send"),
+        ("Ctrl+J  or  \\ then Enter", "new line (Shift/Alt+Enter too, where the terminal supports it)"),
+        ("/ or \\ at line start", "skills and commands"),
+        ("@path", "attach a file"),
+        ("!command", "run a shell command"),
+        ("Ctrl+E", "edit the prompt in $EDITOR"),
+        ("Tab / Shift+Tab", "switch bake ⇄ recipe"),
+    ]),
+    ("Tabs", &[
+        ("Ctrl+T then 0–9", "agent tab (0 = main)"),
+        ("Ctrl+T then g / u / s / c", "blueprint / usage / skills / chat"),
+        ("Ctrl+N", "next tab (agents → blueprint → usage)"),
+        ("Ctrl+G · Ctrl+U · Ctrl/Alt+0–9", "same, where the terminal supports them"),
+        ("Esc", "back to chat"),
+    ]),
+    ("Panes", &[
+        ("Ctrl+↑", "focus chat, then blueprint (↑↓ PgUp PgDn scroll, Esc back)"),
+        ("[ ] then Enter", "in the blueprint: pick a changed file, open its diff"),
+        ("PgUp / PgDn", "scroll chat"),
+        ("Ctrl+O", "compact ⇄ full transcript"),
+    ]),
+    ("Agents", &[
+        ("Esc", "stop the agent you are viewing (asks)"),
+        ("Ctrl+X", "stop all agents (asks)"),
+        ("Ctrl+B", "move running subagents to the background"),
+        ("y / a / n", "permission: once / always / reject"),
+    ]),
+    ("Menus", &[
+        ("Ctrl+P", "menu: agents & models, sessions, connect, usage, theme, …"),
+        ("F1  or  Ctrl+T then ?", "this cheatsheet"),
+        ("Ctrl+C twice", "quit"),
+    ]),
+];
 
 fn digit(c: char) -> Option<u8> {
     c.to_digit(10).map(|d| d as u8)
@@ -132,7 +180,21 @@ pub fn map_key(key: KeyEvent, ctx: &KeyContext) -> Option<Action> {
         Modal::None => {}
     }
 
+    // T43: the key after Ctrl+T picks a tab
+    if ctx.leader {
+        return Some(match key.code {
+            KeyCode::Char(c) if digit(c).is_some() => Action::SelectTab(digit(c)?),
+            KeyCode::Char('g') => Action::Blueprint,
+            KeyCode::Char('u') => Action::Usage,
+            KeyCode::Char('s') => Action::NextSkill,
+            KeyCode::Char('c') => Action::BackToChat,
+            KeyCode::Char('?') | KeyCode::Char('h') => Action::Cheatsheet,
+            _ => Action::LeaderCancel,
+        });
+    }
+
     match ctx.popup {
+        Popup::Cheatsheet => return Some(Action::PopupClose),
         Popup::Menu | Popup::Connect | Popup::Sessions | Popup::Rename | Popup::AgentModels => {
             return match key.code {
                 KeyCode::Up => Some(Action::PopupMove(-1)),
@@ -162,6 +224,9 @@ pub fn map_key(key: KeyEvent, ctx: &KeyContext) -> Option<Action> {
         KeyCode::Char('g') if ctrl => return Some(Action::Blueprint),
         KeyCode::Char('u') if ctrl => return Some(Action::Usage),
         KeyCode::Char('e') if ctrl => return Some(Action::Editor),
+        KeyCode::Char('t') if ctrl => return Some(Action::Leader),
+        KeyCode::Char('n') if ctrl => return Some(Action::NextTab),
+        KeyCode::F(1) => return Some(Action::Cheatsheet),
         KeyCode::Left if ctx.usage => return Some(Action::Year(-1)),
         KeyCode::Right if ctx.usage => return Some(Action::Year(1)),
         KeyCode::Up if ctrl => return Some(Action::FocusNext),
@@ -194,8 +259,10 @@ pub fn map_key(key: KeyEvent, ctx: &KeyContext) -> Option<Action> {
         KeyCode::Char('s') if alt => Some(Action::NextSkill),
         KeyCode::Char('x') if ctrl => Some(Action::StopAll),
         KeyCode::Char('o') if ctrl => Some(Action::ToggleDetail),
-        // only Shift+Enter sends; Enter, Alt+Enter and Ctrl+Enter add a new line
-        KeyCode::Enter if shift && !alt && !ctrl => Some(Action::Send),
+        // T42: Enter sends; Ctrl+J (LF), Shift/Alt/Ctrl+Enter add a new line (a trailing "\\" too, in Send)
+        KeyCode::Enter if !shift && !alt && !ctrl => Some(Action::Send),
+        KeyCode::Enter => Some(Action::Newline),
+        KeyCode::Char('j') if ctrl => Some(Action::Newline),
         KeyCode::Esc if !ctx.in_chat => Some(Action::BackToChat),
         KeyCode::Esc => Some(Action::StopAsk),
         KeyCode::BackTab => Some(Action::ToggleAgent),
@@ -216,7 +283,7 @@ mod tests {
     fn k(code: KeyCode, m: KeyModifiers) -> KeyEvent {
         KeyEvent::new(code, m)
     }
-    const CHAT: KeyContext = KeyContext { modal: Modal::None, in_chat: true, focus: Focus::Input, popup: Popup::None, usage: false, diff: false };
+    const CHAT: KeyContext = KeyContext { modal: Modal::None, in_chat: true, focus: Focus::Input, popup: Popup::None, usage: false, diff: false, leader: false };
 
     #[test]
     fn tabs_never_type() {
@@ -229,10 +296,10 @@ mod tests {
 
     #[test]
     fn enter_and_esc() {
-        assert!(matches!(map_key(k(KeyCode::Enter, KeyModifiers::NONE), &CHAT), Some(Action::Input(_))));
-        assert_eq!(map_key(k(KeyCode::Enter, KeyModifiers::SHIFT), &CHAT), Some(Action::Send));
-        assert!(matches!(map_key(k(KeyCode::Enter, KeyModifiers::ALT), &CHAT), Some(Action::Input(_))));
-        assert!(matches!(map_key(k(KeyCode::Enter, KeyModifiers::CONTROL), &CHAT), Some(Action::Input(_))));
+        assert_eq!(map_key(k(KeyCode::Enter, KeyModifiers::NONE), &CHAT), Some(Action::Send));
+        assert_eq!(map_key(k(KeyCode::Enter, KeyModifiers::SHIFT), &CHAT), Some(Action::Newline));
+        assert_eq!(map_key(k(KeyCode::Enter, KeyModifiers::ALT), &CHAT), Some(Action::Newline));
+        assert_eq!(map_key(k(KeyCode::Char('j'), KeyModifiers::CONTROL), &CHAT), Some(Action::Newline));
         assert_eq!(map_key(k(KeyCode::Esc, KeyModifiers::NONE), &CHAT), Some(Action::StopAsk));
         let blueprint = KeyContext { in_chat: false, ..CHAT };
         assert_eq!(map_key(k(KeyCode::Esc, KeyModifiers::NONE), &blueprint), Some(Action::BackToChat));
@@ -263,6 +330,20 @@ mod tests {
         let menu = KeyContext { popup: Popup::Menu, ..CHAT };
         assert!(matches!(map_key(k(KeyCode::Char('m'), KeyModifiers::NONE), &menu), Some(Action::MenuInput(_))));
         assert_eq!(map_key(k(KeyCode::Enter, KeyModifiers::NONE), &menu), Some(Action::PopupAccept));
+    }
+
+    #[test]
+    fn universal_tab_keys_and_cheatsheet() {
+        assert_eq!(map_key(k(KeyCode::Char('t'), KeyModifiers::CONTROL), &CHAT), Some(Action::Leader));
+        let leader = KeyContext { leader: true, ..CHAT };
+        assert_eq!(map_key(k(KeyCode::Char('3'), KeyModifiers::NONE), &leader), Some(Action::SelectTab(3)));
+        assert_eq!(map_key(k(KeyCode::Char('g'), KeyModifiers::NONE), &leader), Some(Action::Blueprint));
+        assert_eq!(map_key(k(KeyCode::Char('?'), KeyModifiers::NONE), &leader), Some(Action::Cheatsheet));
+        assert_eq!(map_key(k(KeyCode::Char('x'), KeyModifiers::NONE), &leader), Some(Action::LeaderCancel));
+        assert_eq!(map_key(k(KeyCode::Char('n'), KeyModifiers::CONTROL), &CHAT), Some(Action::NextTab));
+        assert_eq!(map_key(k(KeyCode::F(1), KeyModifiers::NONE), &CHAT), Some(Action::Cheatsheet));
+        let sheet = KeyContext { popup: Popup::Cheatsheet, ..CHAT };
+        assert_eq!(map_key(k(KeyCode::Char('q'), KeyModifiers::NONE), &sheet), Some(Action::PopupClose));
     }
 
     #[test]

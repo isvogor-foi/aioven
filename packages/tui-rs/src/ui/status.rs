@@ -25,7 +25,7 @@ pub fn render(f: &mut Frame, area: Rect, app: &App) {
         None => format!(" {} {tier} {model}", app.agent),
     };
     // most important first; drop from the end until the line fits
-    let all = ["⇧⏎ send", "ctrl+p menu", "ctrl+0-9 tabs", "ctrl+g blueprint", "/ skills", "ctrl+↑ focus"];
+    let all = ["⏎ send", "ctrl+j newline", "ctrl+t tabs", "F1 keys", "ctrl+p menu", "/ skills"];
     let room_for_hints = (area.width as usize).saturating_sub(left.chars().count() + 4);
     let mut hints = String::new();
     for h in all {
@@ -40,7 +40,9 @@ pub fn render(f: &mut Frame, area: Rect, app: &App) {
         w @ derive::Wait::Retry { .. } => Some(derive::label(&w, app.now)),
         _ => None,
     };
-    let notice = app.notice.clone().or(retry).unwrap_or_default();
+    // T43: while Ctrl+T waits for its second key, say which keys are possible
+    let leader = app.leader.then(|| "tab: 0-9 agent · g blueprint · u usage · s skills · c chat · ? keys".to_string());
+    let notice = leader.or(app.notice.clone()).or(retry).unwrap_or_default();
     let room = (area.width as usize).saturating_sub(left.chars().count() + hints.chars().count() + 3);
     let notice: String = notice.chars().take(room).collect();
     let pad = (area.width as usize).saturating_sub(left.chars().count() + notice.chars().count() + hints.chars().count() + 3);
@@ -48,7 +50,7 @@ pub fn render(f: &mut Frame, area: Rect, app: &App) {
         Paragraph::new(Line::from(vec![
             Span::styled(left, Style::default().fg(Theme::c().aqua)),
             Span::raw("   "),
-            Span::styled(notice, Style::default().fg(Theme::c().red)),
+            Span::styled(notice, Style::default().fg(if app.leader { Theme::c().aqua } else { Theme::c().red })),
             Span::raw(" ".repeat(pad)),
             Span::styled(hints, Theme::muted()),
         ])),

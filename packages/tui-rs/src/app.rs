@@ -96,6 +96,10 @@ pub struct App {
     pub agent_models: Vec<crate::types::AgentModel>,
     /// T29 popup: None = closed; agent None = agent list, Some(i) = choices for agent i
     pub agents_popup: Option<AgentsPopup>,
+    /// T43: Ctrl+T pressed, waiting for the tab key
+    pub leader: bool,
+    /// T44: keyboard cheatsheet open
+    pub cheatsheet: bool,
     /// P6: reasoning variants per (provider, model)
     pub variants: std::collections::HashMap<(String, String), Vec<String>>,
     pub usage: Option<crate::usage::Usage>,
@@ -133,7 +137,7 @@ impl App {
     pub fn new(api: Api, root: Option<Session>, tx: UnboundedSender<NetMsg>) -> App {
         let mut input = TextArea::default();
         input.set_cursor_line_style(ratatui::style::Style::default());
-        input.set_placeholder_text("Ask anything…  (Enter = new line, Shift+Enter = send)");
+        input.set_placeholder_text("Ask anything…  (Enter = send, Ctrl+J = new line, F1 = keys)");
         let id = root.as_ref().map(|s| s.id.clone()).unwrap_or_default();
         let mut store = Store::default();
         if let Some(root) = root {
@@ -168,6 +172,8 @@ impl App {
             file_sel: 0,
             agent_models: Vec::new(),
             agents_popup: None,
+            leader: false,
+            cheatsheet: false,
             variants: Default::default(),
             usage: None,
             usage_year: 0,
@@ -213,7 +219,9 @@ impl App {
         } else {
             Modal::None
         };
-        let popup = if self.agents_popup.is_some() {
+        let popup = if self.cheatsheet {
+            Popup::Cheatsheet
+        } else if self.agents_popup.is_some() {
             Popup::AgentModels
         } else if self.rename.is_some() {
             Popup::Rename
@@ -228,7 +236,7 @@ impl App {
         } else {
             Popup::None
         };
-        KeyContext { modal, in_chat: self.view == View::Chat, focus: self.focus, popup, usage: self.view == View::Usage, diff: matches!(self.view, View::Diff(_)) }
+        KeyContext { modal, in_chat: self.view == View::Chat, focus: self.focus, popup, usage: self.view == View::Usage, diff: matches!(self.view, View::Diff(_)), leader: self.leader }
     }
 
     pub fn input_text(&self) -> String {
@@ -605,6 +613,7 @@ impl App {
             Item::Connect => self.open_connect(),
             Item::Usage => self.update(Action::Usage),
             Item::Sessions => self.open_sessions(),
+            Item::Cheatsheet => self.update(Action::Cheatsheet),
             Item::AgentModels => {
                 self.load_agent_models();
                 self.agents_popup = Some(AgentsPopup::default());
@@ -908,7 +917,34 @@ impl App {
         if !matches!(action, Action::Quit) {
             self.quit_armed = false;
         }
+        // T43: any key after Ctrl+T ends the leader state
+        if !matches!(action, Action::Leader) {
+            self.leader = false;
+        }
         match action {
+            Action::Leader => self.leader = true,
+            Action::LeaderCancel => {}
+            Action::Cheatsheet => {
+                self.menu_open = false;
+                self.cheatsheet = true;
+            }
+            Action::PopupClose if self.cheatsheet => self.cheatsheet = false,
+            Action::Newline => self.input.insert_newline(),
+            Action::NextTab => {
+                // T43: agent tabs, then blueprint, then usage, then back to the first agent
+                let tabs = self.tabs();
+                let pos = match &self.view {
+                    View::Blueprint => tabs.len(),
+                    View::Usage => tabs.len() + 1,
+                    View::Chat => tabs.iter().position(|t| *t == self.viewing).unwrap_or(0),
+                    _ => tabs.len() + 1,
+                };
+                match (pos + 1) % (tabs.len() + 2) {
+                    i if i < tabs.len() => self.update(Action::SelectTab(i as u8)),
+                    i if i == tabs.len() => self.update(Action::Blueprint),
+                    _ => self.update(Action::Usage),
+                }
+            }
             Action::SelectTab(i) => {
                 if let Some(id) = self.tabs().get(i as usize).cloned() {
                     self.ensure_loaded(&id);
@@ -936,6 +972,14 @@ impl App {
             }
             Action::BackToChat => self.view = View::Chat,
             Action::Send => {
+                // T42: "\" just before the cursor + Enter = new line (works in every terminal)
+                let (row, col) = self.input.cursor();
+                let before: String = self.input.lines().get(row).map(|l| l.chars().take(col).collect()).unwrap_or_default();
+                if before.ends_with('\\') {
+                    self.input.delete_char();
+                    self.input.insert_newline();
+                    return;
+                }
                 let text = self.input_text();
                 if text.trim().is_empty() {
                     return;

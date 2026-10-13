@@ -21,44 +21,38 @@ Options: `aioven [dir] [-s <id> | -c] [--model provider/model] [--agent bake|rec
 
 ## Keys
 
+Every action has a key made of Enter, Esc, F1 or Ctrl+letter, which works in every terminal, WSL / Windows Terminal included. **F1** shows all of them.
+
 | Key | Action |
 |---|---|
-| Enter | new line |
-| Shift+Enter | send (Enter, Alt+Enter and Ctrl+Enter add a new line) |
-| Ctrl+0–9 (or Alt+0–9) | open tab N; never types into the input |
+| Enter | send |
+| Ctrl+J, or `\` then Enter | new line (Shift/Alt+Enter also work where the terminal reports them) |
+| Ctrl+T then `0`–`9` | open agent tab N (0 = main) |
+| Ctrl+T then `g` / `u` / `s` / `c` | blueprint / usage / next skill / back to chat (`?` = cheatsheet) |
+| Ctrl+N | next tab: agents → blueprint → usage → agents |
+| F1 | keyboard cheatsheet (also Ctrl+T `?`, or Ctrl+P → Keyboard shortcuts) |
 | `/` or `\` at line start | skills (✦) and commands; ↑↓ choose, Tab complete, Enter run, Esc close |
-| `/connect` | log in to a model provider (API key or browser login) |
-| `/sessions` | open a past session or start a new one (also in Ctrl+P) |
-| `@path` | mention a file: a file picker opens while you type; mentioned files (and images) are attached to the prompt |
-| `!command` + send | run a shell command in the session; its output becomes part of the conversation |
+| `/connect`, `/sessions` | log in to a model provider; open a past session or start a new one |
+| `@path` | mention a file: a file picker opens while you type; mentioned files (and images) are attached |
+| `!command` + Enter | run a shell command in the session; its output becomes part of the conversation |
 | Ctrl+E | edit the prompt in `$VISUAL`/`$EDITOR` (fallback vi) |
-| Ctrl+U | usage page: heat map of tokens per day for a year (←/→), monthly bars, totals since install |
-| Ctrl+P | menu: agents & models (pick a model or size per agent, ★ = recommended size), sessions, session rename / undo last turn / redo / export / delete, reasoning level, theme, connect provider, usage stats, caveman level, model per tier, model for next prompts, bake/recipe, transcript detail, blueprint, background, stop all, quit (type to filter) |
-| Ctrl+B | move running foreground subagents to the background (inside tmux press Ctrl+B twice, or use the Ctrl+P menu) |
+| Ctrl+P | menu: agents & models, keyboard shortcuts, sessions (rename / undo / redo / export / delete), reasoning level, theme, connect provider, usage stats, caveman level, model per tier, model for next prompts, bake/recipe, transcript detail, blueprint, background, stop all, quit (type to filter) |
+| Ctrl+B | move running foreground subagents to the background (in tmux press it twice) |
 | Ctrl+↑ | focus chat, then blueprint (↑↓ / j k / PgUp PgDn / g G scroll; Esc or i back to typing) |
 | `[` `]` in the focused blueprint | select a changed file; Enter shows its diff (Esc back) |
 | Mouse wheel | scroll chat or blueprint under the pointer |
-| Ctrl+G (or Alt+B) | full-height blueprint: boxes with interfaces (◇) and ports (▶ out, ◀ in), arrows between neighbours. Its source is the recipe, else the latest design in the chat (recipe format or Mermaid), else the changed files. Esc returns. |
-| Alt+S | next skill tab |
-| Esc | stop the agent you're viewing (asks y/n); on an idle subagent tab, back to main |
+| Esc | stop the agent you're viewing (asks y/n); in blueprint/usage, back to chat |
 | Ctrl+X | stop all busy agents (asks y/n) |
-| Tab | switch the main agent bake ⇄ recipe |
+| Tab / Shift+Tab | switch the main agent bake ⇄ recipe |
 | Ctrl+O | compact ⇄ full transcript |
 | y / a / n | permission prompt: once / always / reject |
 | Ctrl+C twice | quit |
 
-Status line: `bake M model` = main agent, its tier (S/M/L = small/medium/large) and model. `G blueprint` = the blueprint tab and its key (Ctrl+G).
+Extras where the terminal supports them: Ctrl/Alt+0–9 (tabs), Ctrl+G (blueprint), Ctrl+U (usage), Alt+S (next skill).
 
-Shift+digits are not tab keys, because Shift+1 is how you type `!`.
+**Blueprint:** boxes with interfaces (◇) and ports (▶ out, ◀ in), with arrows between neighbours. Its source is the recipe, else the latest design in the chat (recipe format or Mermaid), else the changed files.
 
-Under tmux, Shift+Enter needs extended keys:
-
-```
-set -s extended-keys on
-set -as terminal-features '*:extkeys'
-```
-
-Inside tmux, Shift+Enter needs `set -s extended-keys on` in `~/.tmux.conf`.
+Status line: `bake M model` = main agent, its size (S/M/L) and model. While agents work it shows `⠋ bake working 12s`.
 
 ## Agents
 

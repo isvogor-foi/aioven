@@ -1032,3 +1032,35 @@ Problem seen (Gemini flash-lite, `~/temp/test1`, no git): the recipe path was `~
 - T39 ✓ `plan_exit` fails without a recipe file that has `### Components`. Live (fake model, non-git): the first `plan_exit` was rejected; the model wrote the file at the path from the error; the second `plan_exit` asked "Recipe ready"; the blueprint drew it from the recipe, with interface, ports and arrow.
 - T40 ✓ Bold or numbered headings and an "architecture" fallback when the components section has no components. Live: the user's flash-lite session shows 3 components "from chat design".
 - T41 ✓ CBSE_RECIPE: write the file early, at most one round of questions, and the file must exist before plan_exit.
+
+---
+
+# T42–T44 Keys that work in every terminal (WSL / Windows Terminal) — design (confirmed 2026-10-13)
+
+Problem: Shift+Enter and Alt/Ctrl+digit need kitty keys or modifyOtherKeys, which WSL/Windows Terminal don't reliably pass through.
+Rule: every action needs a binding made only of plain control characters (Ctrl+letter) or Enter/Esc/F-keys; the fancy keys stay as extras.
+
+| # | Todo |
+|---|---|
+| T42 | Enter sends. New line: Ctrl+J (LF, which crossterm reports as Ctrl+J in raw mode), `\` at the cursor + Enter, or Shift/Alt+Enter where supported |
+| T43 | Ctrl+T leader: then `0`–`9` agent tab, `g` blueprint, `u` usage, `s` skills, `c` chat, `?` cheatsheet, other/Esc cancels. Ctrl+N = next tab (agents → blueprint → usage → agents) |
+| T44 | Cheatsheet popup: F1, Ctrl+T `?`, Ctrl+P "Keyboard shortcuts"; any key closes. Status hints `⏎ send · ctrl+j newline · ctrl+t tabs · F1 keys · ctrl+p menu` |
+
+```rust
+// keys.rs
+KeyContext.leader: bool                       // Ctrl+T was pressed, next key picks a tab
+Action::{ Newline, Leader, LeaderCancel, NextTab, Cheatsheet }
+Popup::Cheatsheet                             // any key → PopupClose
+// input: Enter (no modifiers) → Send; Shift/Alt+Enter, Ctrl+J → Newline
+// app.rs: Send with "\" just before the cursor → remove it and insert a newline instead of sending
+// app.rs: tab_cycle(): [Chat(tab 0..n), Blueprint, Usage]; NextTab moves to the next entry
+// keys::CHEATSHEET: &[(&str /*group*/, &[(&str /*keys*/, &str /*what*/)])]  — the single source for the popup and docs
+```
+
+## T42–T44 status (2026-10-13)
+✓ Verified live in tmux with extended keys **off**, where Shift+Enter and Alt/Ctrl+digits don't arrive (as in WSL):
+- Ctrl+J and a trailing `\` + Enter gave a 3-line input; Enter sent it as one prompt;
+- Ctrl+T showed its hint, then `g` opened the blueprint; Ctrl+N went to usage;
+- F1 opened the cheatsheet, and any key closed it.
+
+Tests: key-mapping unit tests and a render test (cheatsheet, leader, backslash newline).

@@ -233,3 +233,29 @@ pub fn render_agents(f: &mut Frame, area: Rect, app: &App) {
         rect,
     );
 }
+
+/// T44 keyboard cheatsheet (from keys::CHEATSHEET); any key closes it.
+pub fn render_cheatsheet(f: &mut Frame, area: Rect, app: &App) {
+    if !app.cheatsheet {
+        return;
+    }
+    let rows: usize = crate::keys::CHEATSHEET.iter().map(|(_, items)| items.len() + 2).sum();
+    let rect = centered(area, 96, rows as u16 + 2);
+    let key_w = 32usize;
+    let mut lines: Vec<Line> = Vec::new();
+    for (group, items) in crate::keys::CHEATSHEET {
+        lines.push(Line::from(Span::styled(group.to_uppercase(), Theme::title())));
+        for (keys, what) in items.iter() {
+            lines.push(Line::from(vec![
+                Span::styled(format!("  {:<key_w$}", keys), Style::default().fg(Theme::c().aqua)),
+                Span::styled(what.to_string(), Theme::text()),
+            ]));
+        }
+        lines.push(Line::default());
+    }
+    f.render_widget(Clear, rect);
+    f.render_widget(
+        Paragraph::new(lines).block(panel("KEYBOARD SHORTCUTS · any key closes").border_style(Style::default().fg(Theme::c().blue)).style(Style::default().bg(Theme::c().panel))),
+        rect,
+    );
+}

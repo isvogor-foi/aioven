@@ -33,7 +33,7 @@ fn top_bar_and_status_line() {
     assert!(top.contains("0 bake"), "{top}");
     assert!(top.contains("U usage") && top.contains("G blueprint"), "{top}");
     let status = s.lines().last().unwrap();
-    assert!(status.contains("⇧⏎ send") && status.contains("ctrl+g blueprint"), "{status}");
+    assert!(status.contains("⏎ send") && status.contains("ctrl+j newline") && status.contains("ctrl+t tabs"), "{status}");
     assert!(s.contains("BLUEPRINT"));
 }
 
@@ -134,4 +134,25 @@ fn working_agent_is_shown_in_chat_status_and_agents() {
     assert!(s.contains("bake · fake — preheating 12s · esc stop"), "{s}");
     assert!(s.lines().last().unwrap().contains("bake working 12s"), "{s}");
     assert!(s.contains("bake        M 12s · fake"), "{s}");
+}
+
+#[tokio::test]
+async fn cheatsheet_leader_and_backslash_newline() {
+    let mut a = app(Some(session("ses_1")));
+    a.update(Action::Cheatsheet);
+    let s = screen(&mut a, 140, 50);
+    assert!(s.contains("KEYBOARD SHORTCUTS") && s.contains("Ctrl+T then 0–9") && s.contains("Ctrl+J"), "{s}");
+    a.update(Action::PopupClose);
+    a.update(Action::Leader);
+    let s = screen(&mut a, 140, 30);
+    assert!(s.lines().last().unwrap().contains("tab: 0-9 agent · g blueprint"), "{s}");
+    a.update(Action::Blueprint);
+    assert!(!a.leader && a.view == View::Blueprint);
+    a.update(Action::NextTab);
+    assert_eq!(a.view, View::Usage);
+    // "\" before the cursor + Enter → new line, nothing sent
+    a.update(Action::BackToChat);
+    a.input.insert_str("first\\");
+    a.update(Action::Send);
+    assert_eq!(a.input.lines(), ["first", ""]);
 }
