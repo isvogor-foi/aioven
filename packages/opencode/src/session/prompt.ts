@@ -34,6 +34,7 @@ import { ConfigMarkdown } from "@/config/markdown"
 import { SessionSummary } from "./summary"
 import { NamedError } from "@opencode-ai/core/util/error"
 import { SkillInvocation } from "@opencode-ai/core/skill/invocation"
+import { AIOvenHooks } from "@/aioven/hooks"
 import { Skill } from "@/skill"
 import { SessionProcessor } from "./processor"
 import { Tool } from "@/tool/tool"
@@ -1090,6 +1091,7 @@ const layer = Layer.effect(
         let structured: unknown
         let step = 0
         let nudgeState = TodoNudge.initial
+        let stopFeedback = 0
         const session = yield* sessions.get(sessionID).pipe(Effect.orDie)
 
         while (true) {
@@ -1139,9 +1141,8 @@ const layer = Layer.effect(
               todos: yield* todo.get(sessionID),
               state: nudgeState,
             })
-            if (nudge) {
-              nudgeState = nudge.state
-              const nudgeMsg: SessionV1.User = {
+            const continueWith = Effect.fn("SessionPrompt.continueWith")(function* (text: string) {
+              const message: SessionV1.User = {
                 id: MessageID.ascending(),
                 sessionID,
                 role: "user",
@@ -1149,16 +1150,43 @@ const layer = Layer.effect(
                 agent: lastUser.agent,
                 model: lastUser.model,
               }
-              yield* sessions.updateMessage(nudgeMsg)
+              yield* sessions.updateMessage(message)
               yield* sessions.updatePart({
                 id: PartID.ascending(),
-                messageID: nudgeMsg.id,
+                messageID: message.id,
                 sessionID,
                 type: "text",
-                text: nudge.text,
+                text,
                 synthetic: true,
               } satisfies SessionV1.TextPart)
+            })
+            if (nudge) {
+              nudgeState = nudge.state
+              yield* continueWith(nudge.text)
               continue
+            }
+            // aioven.hooks.Stop: a quality gate (tests, typecheck) that can send the agent back to work
+            const stopHooks = session.parentID ? undefined : (yield* config.get()).aioven?.hooks?.Stop
+            if (stopHooks?.length && stopFeedback < MAX_STOP_FEEDBACK) {
+              const lastText = lastAssistantMsg?.parts.findLast((part) => part.type === "text")
+              const result = yield* Effect.promise(() =>
+                AIOvenHooks.run(stopHooks, {
+                  event: "Stop",
+                  directory: ctx.directory,
+                  payload: {
+                    session_id: sessionID,
+                    stop_hook_active: stopFeedback > 0,
+                    last_assistant_message: lastText?.type === "text" ? lastText.text : "",
+                  },
+                }),
+              )
+              if (result.feedback !== undefined) {
+                stopFeedback++
+                yield* continueWith(
+                  `<hook_feedback event="Stop">\n${result.feedback}\n</hook_feedback>\nA Stop hook rejected finishing. Fix the problem above, then finish.`,
+                )
+                continue
+              }
             }
             yield* Effect.logInfo("exiting loop", { "session.id": sessionID })
             break
@@ -1706,6 +1734,8 @@ function renderSkill(input: {
   })
 }
 
+// a Stop hook may send the agent back at most this many times per run, so a failing gate cannot loop forever
+const MAX_STOP_FEEDBACK = 3
 const bashRegex = /!`([^`]+)`/g
 // Match [Image N] as single token, quoted strings, or non-space sequences
 const argsRegex = /(?:\[Image\s+\d+\]|"[^"]*"|'[^']*'|[^\s"']+)/gi

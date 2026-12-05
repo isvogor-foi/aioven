@@ -42,7 +42,7 @@ Priority: **P0** now, **P1** next, **P2** later. Size: **S** under a day, **M** 
 ### P0: safety and trust
 - [ ] **L** An OS sandbox for bash: bubblewrap or Landlock on Linux, Seatbelt on macOS. Allowlists for filesystem and network, and an excluded-commands list.
 - [x] **M** Permission modes as one TUI switch (Ctrl+T `p`, Ctrl+P): normal, ask, accept-edits, read-only. Modes only tighten (accept-edits only lifts edit asks) and never override a deny. Not done: an `auto` mode with a classifier (needs a cheap judge model per call), and persisting the mode across restarts.
-- [ ] **M** User hooks in config, with no JS plugin needed. Shell or HTTP commands on `PreToolUse`, `PostToolUse`, `SessionStart`, `PreCompact` and `Stop`. A blocking exit code denies the action.
+- [x] **M** User hooks in config (`aioven.hooks`), with no JS plugin needed: `PreToolUse`, `PostToolUse` and `Stop`, Claude Code exit-code semantics. Not done: `SessionStart`, `PreCompact`, HTTP hooks.
 - [ ] **M** A rewind picker: undo the code, the conversation, or both, at any turn. Snapshots plus undo and redo exist; this adds the per-turn UI.
 - [ ] **S** Mark tool, MCP and web output as untrusted in context, as a prompt-injection defence.
 
@@ -58,8 +58,8 @@ Priority: **P0** now, **P1** next, **P2** later. Size: **S** under a day, **M** 
 - [ ] **S** Cache hygiene: warn before cache-busting actions such as changing the model or the caveman level mid-session, and keep the system prefix stable.
 
 ### P1: verification loop
-- [ ] **M** A taster quality gate: run tests and typecheck on Stop before the agent declares done, with the failures fed back.
-- [x] **S** Feed LSP diagnostics back after each edit: already there (edit/write append LSP diagnostics to the tool result). The explicit `lsp` tool stays behind `experimentalLspTool`.
+- [x] **M** A quality gate: a `Stop` hook (e.g. `bun test`) sends the agent back with the failures, at most 3 times per run. Documented in AIOVEN.md.
+- [x] **S** Feed LSP diagnostics back after each edit: already there (edit/write append LSP diagnostics to the tool result). AIOven also turns the `lsp` tool on by default.
 - [ ] **M** `/goal`: keep working until an evaluator (small tier) confirms the condition, capped by the budget.
 - [ ] **M** A ship flow: conventional commit, `gh pr create`, and a CI watch that auto-fixes failures (like `/ship` and `/steward`).
 

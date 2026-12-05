@@ -3,6 +3,19 @@ export * as ConfigAIOven from "./aioven"
 import { Schema } from "effect"
 import { PositiveInt } from "../schema"
 
+/** One shell hook, Claude Code style: the event arrives as JSON on stdin; exit 2 blocks or feeds stderr back. */
+export const Hook = Schema.Struct({
+  matcher: Schema.optional(Schema.String).annotate({
+    description: "Regex on the tool name, case-insensitive (e.g. \"bash|edit\"); omitted or \"*\" matches all tools",
+  }),
+  command: Schema.String.annotate({ description: "Shell command, run in the project directory" }),
+  timeout: Schema.optional(PositiveInt).annotate({ description: "Seconds before the hook is killed (default 60)" }),
+})
+export type Hook = Schema.Schema.Type<typeof Hook>
+
+const hookList = (description: string) =>
+  Schema.optional(Schema.mutable(Schema.Array(Hook))).annotate({ description })
+
 /** AIOven harness settings; one shape shared by v1 and V2 config so migration keeps them. */
 export const Info = Schema.Struct({
   tiers: Schema.optional(
@@ -30,5 +43,14 @@ export const Info = Schema.Struct({
       }),
     ),
   ),
+  hooks: Schema.optional(
+    Schema.Struct({
+      PreToolUse: hookList("Before a tool runs; exit 2 blocks it and stderr tells the model why"),
+      PostToolUse: hookList("After a tool succeeds; exit 2 appends stderr to the tool result"),
+      Stop: hookList(
+        "When the agent would finish a turn; exit 2 sends stderr back as feedback and the agent continues (up to 3 times)",
+      ),
+    }),
+  ).annotate({ description: "Shell hooks at agent lifecycle events (Claude Code semantics)" }),
 }).annotate({ description: "AIOven harness settings: model tiers, terse mode and per-agent budgets" })
 export type Info = Schema.Schema.Type<typeof Info>

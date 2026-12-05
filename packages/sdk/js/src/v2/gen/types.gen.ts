@@ -2040,6 +2040,32 @@ export type Config = {
         budget?: number
       }
     }
+    hooks?: {
+      PreToolUse?: Array<{
+        matcher?: string
+        /**
+         * Shell command, run in the project directory
+         */
+        command: string
+        timeout?: number
+      }>
+      PostToolUse?: Array<{
+        matcher?: string
+        /**
+         * Shell command, run in the project directory
+         */
+        command: string
+        timeout?: number
+      }>
+      Stop?: Array<{
+        matcher?: string
+        /**
+         * Shell command, run in the project directory
+         */
+        command: string
+        timeout?: number
+      }>
+    }
   }
   experimental?: {
     disable_paste_summary?: boolean

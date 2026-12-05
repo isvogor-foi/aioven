@@ -83,6 +83,35 @@ Status line: `bake M model` = main agent, its size (S/M/L) and model. While agen
 - **Tools:** the `lsp` tool is on by default. `ast_grep` does structural search and rewrite (bundled `@ast-grep/cli`).
 - Nested `AGENTS.md` files are attached automatically the first time a file in that directory is read.
 
+## Hooks
+
+Shell hooks in `aioven.hooks`, with Claude Code semantics. Each hook gets the event as JSON on stdin (`hook_event_name`, `session_id`, `tool_name`, `tool_input`, …) and runs in the project directory, with `CLAUDE_PROJECT_DIR` set.
+
+- **Exit 0:** continue.
+- **Exit 2:** block. stderr goes to the model.
+- **Any other exit code:** a warning; nothing is blocked.
+
+| Event | Exit 2 means |
+|---|---|
+| `PreToolUse` | the tool does not run; the model sees `Blocked by a PreToolUse hook: <stderr>` |
+| `PostToolUse` | stderr is appended to the tool result as `<hook_feedback>` |
+| `Stop` | the agent is sent back with stderr as feedback (at most 3 times per run; main sessions only) |
+
+`matcher` is a case-insensitive regex on the tool name (`Bash|Edit`); leave it out to match every tool. `timeout` is in seconds (default 60).
+
+```json
+{
+  "aioven": {
+    "hooks": {
+      "PreToolUse": [{ "matcher": "bash", "command": "jq -e '.tool_input.command | test(\"rm -rf\") | not' >/dev/null || { echo 'no rm -rf' >&2; exit 2; }" }],
+      "Stop": [{ "command": "bun test 2>&1 | tail -20 >&2 || exit 2", "timeout": 300 }]
+    }
+  }
+}
+```
+
+The `Stop` example is a quality gate: the agent cannot finish while tests fail.
+
 ## Skills
 
 Removed:

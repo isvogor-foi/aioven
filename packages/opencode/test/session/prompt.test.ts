@@ -918,6 +918,90 @@ it.instance("glob tool keeps instance context during prompt runs", () =>
   }),
 )
 
+unix(
+  "aioven PreToolUse hook blocks a tool and tells the model why",
+  () =>
+    Effect.gen(function* () {
+      const { llm } = yield* useServerConfig((url) => ({
+        ...providerCfg(url),
+        aioven: { hooks: { PreToolUse: [{ matcher: "Glob", command: "echo 'no globbing today' >&2; exit 2" }] } },
+      }))
+      const prompt = yield* SessionPrompt.Service
+      const session = yield* (yield* Session.Service).create({
+        permission: [{ permission: "*", pattern: "*", action: "allow" }],
+      })
+      yield* prompt.prompt({
+        sessionID: session.id,
+        agent: "bake",
+        noReply: true,
+        parts: [{ type: "text", text: "go" }],
+      })
+      yield* llm.tool("glob", { pattern: "**/*" })
+      yield* llm.text("ok")
+      yield* prompt.loop({ sessionID: session.id })
+
+      const tool = (yield* MessageV2.filterCompactedEffect(session.id))
+        .flatMap((msg) => msg.parts)
+        .find((part): part is ErrorToolPart => part.type === "tool" && part.state.status === "error")
+      expect(tool?.state.error).toContain("Blocked by a PreToolUse hook: no globbing today")
+    }),
+  30_000,
+)
+
+unix(
+  "aioven Stop hook sends the agent back once, then lets it finish",
+  () =>
+    Effect.gen(function* () {
+      const { dir, llm } = yield* useServerConfig((url) => ({
+        ...providerCfg(url),
+        // fails the first time (writes a marker), passes the second time
+        aioven: {
+          hooks: { Stop: [{ command: "test -f .gate || { touch .gate; echo 'tests fail: 1 failing' >&2; exit 2; }" }] },
+        },
+      }))
+      const prompt = yield* SessionPrompt.Service
+      const session = yield* (yield* Session.Service).create({ title: "Hooks" })
+      yield* prompt.prompt({
+        sessionID: session.id,
+        agent: "bake",
+        noReply: true,
+        parts: [{ type: "text", text: "go" }],
+      })
+      yield* llm.text("done early")
+      yield* llm.text("fixed and done")
+      const result = yield* prompt.loop({ sessionID: session.id })
+
+      expect(yield* llm.calls).toBe(2)
+      expect(JSON.stringify((yield* llm.inputs).at(-1)?.messages)).toContain("tests fail: 1 failing")
+      expect(result.parts.some((part) => part.type === "text" && part.text === "fixed and done")).toBe(true)
+      expect(yield* (yield* FSUtil.Service).existsSafe(path.join(dir, ".gate"))).toBe(true)
+    }),
+  30_000,
+)
+
+unix(
+  "aioven Stop hook gives up after three rejections",
+  () =>
+    Effect.gen(function* () {
+      const { llm } = yield* useServerConfig((url) => ({
+        ...providerCfg(url),
+        aioven: { hooks: { Stop: [{ command: "echo never good >&2; exit 2" }] } },
+      }))
+      const prompt = yield* SessionPrompt.Service
+      const session = yield* (yield* Session.Service).create({ title: "Hooks" })
+      yield* prompt.prompt({
+        sessionID: session.id,
+        agent: "bake",
+        noReply: true,
+        parts: [{ type: "text", text: "go" }],
+      })
+      for (const text of ["a", "b", "c", "d"]) yield* llm.text(text)
+      yield* prompt.loop({ sessionID: session.id })
+      expect(yield* llm.calls).toBe(4)
+    }),
+  30_000,
+)
+
 it.instance("loop continues when finish is stop but assistant has tool parts", () =>
   Effect.gen(function* () {
     const { llm } = yield* useServerConfig(providerCfg)
