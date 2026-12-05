@@ -51,6 +51,7 @@ export const Default = {
   INIT: "init",
   REVIEW: "review",
   GOAL: "goal",
+  RECAP: "recap",
 } as const
 
 export interface Interface {
@@ -98,6 +99,20 @@ const layer = Layer.effect(
         source: "command",
         template:
           "Goal: $ARGUMENTS\n\nWork until this goal holds. Before you finish, verify it (run the tests or commands that prove it).",
+        hints: ["$ARGUMENTS"],
+      }
+
+      commands[Default.RECAP] = {
+        name: Default.RECAP,
+        description: "where this session stands: goal, done, decisions, open items, next step",
+        source: "command",
+        template: `Recap this session for me without using any tools. Sections, each a few short bullets:
+- Goal: what I asked for.
+- Done: what changed (files, commands run, what was verified).
+- Decisions: choices made and why.
+- Open: unfinished todos, failing checks, open questions.
+- Next: the single next step.
+$ARGUMENTS`,
         hints: ["$ARGUMENTS"],
       }
 

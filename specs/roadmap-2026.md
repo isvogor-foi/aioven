@@ -52,9 +52,9 @@ Priority: **P0** now, **P1** next, **P2** later. Size: **S** under a day, **M** 
 - [ ] **M** Auto memory: agent-written notes with an index, plus a memory page in the TUI.
 - [x] **S** Trim large tool output: already there (legacy `tool/truncate.ts` and V2 `ToolOutputStore` cap output at 2,000 lines / 50 KB and save the full text to a file the agent can read).
 - [ ] **M** Compaction:
-  - keep the recipe, todos and blueprint across a compaction;
-  - idle compaction;
-  - a `/recap` command.
+  - [x] keep the recipe and open todos across a compaction (the summary prompt is told to keep them verbatim and to name the recipe file). The blueprint is derived from the recipe, so it follows;
+  - [ ] idle compaction;
+  - [x] a `/recap` command (goal, done, decisions, open, next; no tools).
 - [ ] **S** Cache hygiene: warn before cache-busting actions such as changing the model or the caveman level mid-session, and keep the system prefix stable.
 
 ### P1: verification loop

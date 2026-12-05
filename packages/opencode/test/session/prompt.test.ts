@@ -1131,6 +1131,22 @@ it.instance(
   30_000,
 )
 
+it.instance(
+  "/recap asks for a sectioned summary without tools",
+  () =>
+    Effect.gen(function* () {
+      const { llm } = yield* useServerConfig(providerCfg)
+      const prompt = yield* SessionPrompt.Service
+      const session = yield* (yield* Session.Service).create({ title: "Recap" })
+      yield* llm.text("Goal: …")
+      yield* prompt.command({ sessionID: session.id, command: "recap", arguments: "" })
+      const sent = JSON.stringify((yield* llm.inputs).at(-1)?.messages)
+      expect(sent).toContain("Recap this session for me without using any tools")
+      expect(sent).toContain("- Next: the single next step.")
+    }),
+  30_000,
+)
+
 it.instance("loop continues when finish is stop but assistant has tool parts", () =>
   Effect.gen(function* () {
     const { llm } = yield* useServerConfig(providerCfg)

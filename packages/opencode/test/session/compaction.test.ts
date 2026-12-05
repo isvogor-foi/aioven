@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, mock, test } from "bun:test"
+import { Todo } from "../../src/session/todo"
+import { InstanceState } from "../../src/effect/instance-state"
 import { ConfigV1 } from "@opencode-ai/core/v1/config/config"
 import { SessionV1 } from "@opencode-ai/core/v1/session"
 import { Database } from "@opencode-ai/core/database/database"
@@ -225,6 +227,7 @@ function cfg(compaction?: ConfigV1.Info["compaction"]) {
 const defaultProvider = wide()
 const compactionTestNode = LayerNode.group([
   SessionCompaction.node,
+  Todo.node,
   SessionNs.node,
   SessionProjector.node,
   Database.node,
@@ -985,6 +988,41 @@ describe("session.compaction.process", () => {
       expect(part?.type).toBe("compaction")
       expect(part?.tail_start_id).toBe(keep.id)
     }).pipe(withCompaction({ config: cfg({ tail_turns: 2, preserve_recent_tokens: 100 }) })),
+  )
+
+  itCompaction.instance(
+    "keeps open todos and the recipe file in the summary prompt",
+    () => {
+      const stub = llm()
+      let captured = ""
+      stub.push(reply("summary", (input) => (captured = JSON.stringify(input.messages))))
+      return Effect.gen(function* () {
+        const ssn = yield* SessionNs.Service
+        const session = yield* ssn.create({})
+        yield* (yield* Todo.Service).update({
+          sessionID: session.id,
+          todos: [
+            { content: "wire the thermostat", status: "in_progress", priority: "high" },
+            { content: "preheat", status: "completed", priority: "low" },
+          ],
+        })
+        const recipe = SessionNs.plan(session, yield* InstanceState.context)
+        yield* Effect.promise(() => Bun.write(recipe, "# Recipe"))
+        yield* createUserMessage(session.id, "first")
+        const msgs = yield* ssn.messages({ sessionID: session.id })
+        yield* SessionCompaction.use.process({
+          parentID: msgs.at(-1)!.info.id,
+          messages: msgs,
+          sessionID: session.id,
+          auto: false,
+        })
+        expect(captured).toContain("Keep these open todos in the summary, verbatim")
+        expect(captured).toContain("[in_progress] wire the thermostat")
+        expect(captured).not.toContain("preheat")
+        expect(captured).toContain(`the recipe in ${recipe}`)
+      }).pipe(withCompaction({ llm: stub.llmLayer }))
+    },
+    { git: true },
   )
 
   itCompaction.instance(

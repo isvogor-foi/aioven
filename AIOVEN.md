@@ -90,6 +90,7 @@ Status line: `bake M model` = main agent, its size (S/M/L) and model. While agen
 - **Components first:** bake names the components, interfaces and communication before editing, and writes a short design when there is no recipe. Taster checks code against the recipe's interfaces first; those findings are marked `[interface]`.
 
 - **Recipe mode** (planning) is on by default. Recipes must define components, interfaces and communication before any implementation steps. When you approve a recipe ("recipe ready"), it switches to bake, which turns the steps into todos.
+- **Compaction keeps the plan:** when a session is compacted, its open todos and recipe file go into the summary, so bake picks up where it was. `/recap` asks for a short status (goal, done, decisions, open, next) at any time.
 - **Todo nudge:** if bake stops while todos are still open, it gets one short "continue" prompt. It gets at most 2 nudges without progress.
 - **Background subagents** are on by default.
 - **Tools:** the `lsp` tool is on by default. `ast_grep` does structural search and rewrite (bundled `@ast-grep/cli`).

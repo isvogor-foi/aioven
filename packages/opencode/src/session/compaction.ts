@@ -12,7 +12,8 @@ import { Plugin } from "@/plugin"
 import { Config } from "@/config/config"
 import { NotFoundError } from "@/storage/storage"
 
-import { Effect, Layer, Context } from "effect"
+import { Effect, Layer, Context, Option } from "effect"
+import { Todo } from "./todo"
 import { InstanceState } from "@/effect/instance-state"
 import { isOverflow as overflow, usable } from "./overflow"
 import { serviceUse } from "@opencode-ai/core/effect/service-use"
@@ -199,6 +200,29 @@ const layer = Layer.effect(
     const provider = yield* Provider.Service
     const events = yield* EventV2Bridge.Service
     const flags = yield* RuntimeFlags.Service
+    const todos = yield* Todo.Service
+
+    /** AIOven: the open todos and the recipe file must survive a compaction, so the summary is told to keep them. */
+    const carryOver = Effect.fn("SessionCompaction.carryOver")(function* (sessionID: SessionID) {
+      const open = (yield* todos.get(sessionID)).filter(
+        (todo) => todo.status !== "completed" && todo.status !== "cancelled",
+      )
+      const info = yield* session.get(sessionID).pipe(Effect.option)
+      const recipe = Option.isSome(info) ? Session.plan(info.value, yield* InstanceState.context) : undefined
+      const hasRecipe = recipe ? yield* Effect.promise(() => Bun.file(recipe).exists()) : false
+      return [
+        ...(open.length
+          ? [
+              `Keep these open todos in the summary, verbatim:\n${open.map((todo) => `- [${todo.status}] ${todo.content}`).join("\n")}`,
+            ]
+          : []),
+        ...(hasRecipe
+          ? [
+              `The agent is following the recipe in ${recipe}. Name this file in the summary so it is re-read before continuing.`,
+            ]
+          : []),
+      ]
+    })
 
     const isOverflow = Effect.fn("SessionCompaction.isOverflow")(function* (input: {
       tokens: SessionV1.Assistant["tokens"]
@@ -378,6 +402,7 @@ const layer = Layer.effect(
       const msgs = structuredClone(selected.head)
       yield* plugin.trigger("experimental.chat.messages.transform", {}, { messages: msgs })
       const conversation = msgs.map(serialize).filter(Boolean).join("\n\n")
+      const keep = yield* carryOver(input.sessionID)
       const nextPrompt =
         compacting.prompt ??
         [
@@ -386,6 +411,7 @@ const layer = Layer.effect(
             context: [conversation],
           }),
           ...compacting.context,
+          ...keep,
         ]
           .filter(Boolean)
           .join("\n\n")
@@ -602,6 +628,7 @@ export const node = LayerNode.make({
     Provider.node,
     EventV2Bridge.node,
     RuntimeFlags.node,
+    Todo.node,
   ],
 })
 
