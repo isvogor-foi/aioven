@@ -1904,6 +1904,10 @@ export type Config = {
   skills?: {
     paths?: Array<string>
     urls?: Array<string>
+    /**
+     * Characters of skill descriptions in the system prompt, split evenly across skills; longer ones are cut (AIOven, default 8000; 0 = no cap)
+     */
+    listingBudget?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
     exclude?: Array<string>
   }
   references?: {

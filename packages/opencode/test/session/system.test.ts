@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import { Config } from "../../src/config/config"
 import { LayerNode } from "@opencode-ai/core/effect/layer-node"
 import { Effect, Layer } from "effect"
 import type { Agent } from "../../src/agent/agent"
@@ -45,6 +46,7 @@ const build: Agent.Info = {
 
 const it = testEffect(
   LayerNode.compile(SystemPrompt.node, [
+    [Config.node, Layer.mock(Config.Service, { get: () => Effect.succeed({}) })],
     [
       MCP.node,
       Layer.mock(MCP.Service, {

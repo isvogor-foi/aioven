@@ -320,9 +320,19 @@ const layer = Layer.effect(
   }),
 )
 
-export function fmt(list: Info[], opts: { verbose: boolean }) {
-  const described = list.filter((skill) => skill.description !== undefined)
-  if (described.length === 0) return "No skills are currently available."
+export const LISTING_BUDGET = 8000
+// a description is never cut below this, however many skills there are
+const MIN_DESCRIPTION = 120
+
+export function fmt(list: Info[], opts: { verbose: boolean; budget?: number }) {
+  const listed = list.filter((skill) => skill.description !== undefined)
+  if (listed.length === 0) return "No skills are currently available."
+  const cap = opts.budget ? Math.max(MIN_DESCRIPTION, Math.floor(opts.budget / listed.length)) : Infinity
+  const described = listed.map((skill) =>
+    (skill.description ?? "").length > cap
+      ? { ...skill, description: (skill.description ?? "").slice(0, cap - 1).trimEnd() + "…" }
+      : skill,
+  )
   if (opts.verbose) {
     return [
       "<available_skills>",

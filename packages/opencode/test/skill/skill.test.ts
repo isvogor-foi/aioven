@@ -64,6 +64,20 @@ const withHome = <A, E, R>(home: string, self: Effect.Effect<A, E, R>) =>
   )
 
 describe("skill", () => {
+  it.effect("listing budget cuts long descriptions evenly but keeps every skill", () =>
+    Effect.sync(() => {
+      const skill = (name: string, description: string) => ({ name, description, location: `/s/${name}`, content: "" })
+      const list = [skill("long", "x".repeat(500)), skill("short", "Short one."), skill("mid", "y".repeat(150))]
+      const output = Skill.fmt(list, { verbose: false, budget: 400 })
+      expect(output).toContain(`- **long**: ${"x".repeat(132)}…`)
+      expect(output).toContain("- **short**: Short one.")
+      expect(output).toContain(`- **mid**: ${"y".repeat(132)}…`)
+      // tiny budgets still leave a readable description
+      expect(Skill.fmt(list, { verbose: false, budget: 30 })).toContain(`${"x".repeat(119)}…`)
+      expect(Skill.fmt(list, { verbose: false })).toContain("x".repeat(500))
+    }),
+  )
+
   it.effect("formats verbose locations as XML-safe filesystem paths", () =>
     Effect.sync(() => {
       const output = Skill.fmt(

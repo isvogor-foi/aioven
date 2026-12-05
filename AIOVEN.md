@@ -145,6 +145,8 @@ Removed:
 - `rtl-aware-development` (repo) and the built-in `customize-opencode`.
 - `morning` and `import-memory` are excluded. They are synced from Claude.ai, so they are skipped rather than deleted.
 
+Skill descriptions in the system prompt share a budget of 8,000 characters (`skills.listingBudget`; `0` turns the cap off). Long descriptions are cut, but every skill stays listed.
+
 To skip more skills, add their names to `"skills": { "exclude": ["name"] }`. Or open the skills page (Ctrl+T `k`), select a skill and press Enter to turn it off for all projects; turned-off skills are listed under Off, where Enter turns them back on.
 
 ## Config (`opencode.json`)

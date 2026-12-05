@@ -36,7 +36,7 @@ Priority: **P0** now, **P1** next, **P2** later. Size: **S** under a day, **M** 
   - a `debug` skill;
   - a `batch` skill (fan-out).
 - [ ] **M** V2 applies `tier` → model and `budget` per invocation. This needs the `aioven` config in V2, which now exists.
-- [ ] **M** Skill listing budget: cap the tokens spent on descriptions, and add per-skill on/off overrides for skills you didn't write.
+- [x] **M** Skill listing budget: `skills.listingBudget` (default 8,000 characters, split evenly, never under 120 per skill; deterministic, so cache-safe). Per-skill on/off is the skills-page toggle.
 - [x] **S** Store slash-skill uses durably (`metadata.skill` on the prompt's text part), so the session skill tree survives a reload.
 
 ### P0: safety and trust
