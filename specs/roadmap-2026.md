@@ -66,7 +66,7 @@ Priority: **P0** now, **P1** next, **P2** later. Size: **S** under a day, **M** 
 ### P1: parallel and long-running work
 - [ ] **L** `isolation: worktree` for forks and subagents that edit, with a merge-back view in the blueprint.
 - [ ] **M** Background forks (`background: true`) with a notification, and an agent view of every running session.
-- [ ] **M** An advisor tool: consult the large tier at decision points. This fits the tier model directly.
+- [x] **M** An `advisor` tool for bake and recipe: the large tier (`aioven.tiers.large`) reads the whole conversation and answers a question. Only offered when a large tier is configured.
 - [ ] **L** Workflows: a script fans out many forks and returns one result.
 - [ ] **M** `/loop` and local scheduled tasks, for babysitting CI or running a nightly review.
 

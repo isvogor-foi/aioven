@@ -1076,6 +1076,61 @@ it.instance(
   30_000,
 )
 
+it.instance(
+  "advisor tool asks the large tier with the whole conversation; absent without a large tier",
+  () =>
+    Effect.gen(function* () {
+      const { llm } = yield* useServerConfig((url) => ({
+        ...providerCfg(url),
+        aioven: { tiers: { large: "test/test-model" } },
+      }))
+      const prompt = yield* SessionPrompt.Service
+      const session = yield* (yield* Session.Service).create({
+        title: "Advisor",
+        permission: [{ permission: "*", pattern: "*", action: "allow" }],
+      })
+      yield* prompt.prompt({
+        sessionID: session.id,
+        agent: "bake",
+        noReply: true,
+        parts: [{ type: "text", text: "refactor the oven" }],
+      })
+      yield* llm.tool("advisor", { question: "split the oven module first?" })
+      yield* llm.text("Yes: split it, then run the tests.")
+      yield* llm.text("done")
+      yield* prompt.loop({ sessionID: session.id })
+
+      const inputs = yield* llm.inputs
+      expect(JSON.stringify(inputs[0]?.tools ?? [])).toContain("advisor")
+      const asked = JSON.stringify(inputs[1])
+      expect(asked).toContain("You are the advisor")
+      expect(asked).toContain("refactor the oven")
+      expect(asked).toContain("The agent asks the advisor: split the oven module first?")
+      expect(JSON.stringify(inputs[2]?.messages)).toContain("Yes: split it, then run the tests.")
+    }),
+  30_000,
+)
+
+it.instance(
+  "no advisor tool without a large tier",
+  () =>
+    Effect.gen(function* () {
+      const { llm } = yield* useServerConfig(providerCfg)
+      const prompt = yield* SessionPrompt.Service
+      const session = yield* (yield* Session.Service).create({ title: "No advisor" })
+      yield* prompt.prompt({
+        sessionID: session.id,
+        agent: "bake",
+        noReply: true,
+        parts: [{ type: "text", text: "hi" }],
+      })
+      yield* llm.text("hello")
+      yield* prompt.loop({ sessionID: session.id })
+      expect(JSON.stringify((yield* llm.inputs)[0]?.tools ?? [])).not.toContain('"advisor"')
+    }),
+  30_000,
+)
+
 it.instance("loop continues when finish is stop but assistant has tool parts", () =>
   Effect.gen(function* () {
     const { llm } = yield* useServerConfig(providerCfg)

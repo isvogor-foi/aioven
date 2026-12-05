@@ -87,6 +87,10 @@ Status line: `bake M model` = main agent, its size (S/M/L) and model. While agen
 - Nested `AGENTS.md` files are attached automatically the first time a file in that directory is read.
 - **Rules:** Markdown files under `.claude/rules/` or `.opencode/rules/`. A rule with `paths:` in its frontmatter (e.g. `paths: ["src/api/**/*.ts"]`) is attached when a matching file is read; a rule without `paths` is always in the system prompt.
 
+## Advisor
+
+When `aioven.tiers.large` is set (e.g. `"anthropic/claude-opus-5-5"`), bake and recipe get an `advisor` tool. The large model reads the whole conversation (without images) and answers the agent's question in at most 250 words. Agents are told to use it before committing to an approach, when stuck, and before calling a large task done. Each call costs large-model tokens.
+
 ## Goals
 
 `/goal <condition>` (e.g. `/goal all tests pass and the README documents the flag`) makes bake work until the condition holds. Each time it stops, the small model reads the recent conversation and replies MET or NOT MET with what is missing. Only tool results count as evidence, not promises. If the goal is not met, bake is sent back with the reason. The judge runs at most 5 times per run, and the next plain prompt ends the goal. For a check that runs a real command, use a `Stop` hook (below).

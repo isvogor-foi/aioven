@@ -198,6 +198,37 @@ const layer = Layer.effect(
     })
 
     /** Ask a small model whether the goal holds, from the recent conversation. Errors count as met (never loop on them). */
+    /** advisor tool: the large tier reads the whole conversation and answers the agent's question. */
+    const advise = Effect.fn("SessionPrompt.advise")(function* (input: {
+      large: string
+      question: string
+      history: SessionV1.WithParts[]
+      session: Session.Info
+      user: SessionV1.User
+      agent: Agent.Info
+    }) {
+      const ref = Provider.parseModel(input.large)
+      const mdl = yield* provider.getModel(ref.providerID, ref.modelID)
+      const history = yield* MessageV2.toModelMessagesEffect(input.history, mdl, { stripMedia: true })
+      const text = yield* llm
+        .stream({
+          agent: { ...input.agent, prompt: ADVISOR_PROMPT, options: {} },
+          user: input.user,
+          system: [],
+          tools: {},
+          model: mdl,
+          sessionID: input.session.id,
+          retries: 1,
+          messages: [...history, { role: "user", content: `The agent asks the advisor: ${input.question}` }],
+        })
+        .pipe(
+          Stream.filter(LLMEvent.is.textDelta),
+          Stream.map((e) => e.text),
+          Stream.mkString,
+        )
+      return text.replace(/<think>[\s\S]*?<\/think>\s*/g, "").trim() || "(the advisor gave no answer)"
+    })
+
     const judgeGoal = Effect.fn("SessionPrompt.judgeGoal")(
       function* (input: { goal: string; history: SessionV1.WithParts[]; session: Session.Info; user: SessionV1.User }) {
         const ag = yield* agents.get("title")
@@ -1353,6 +1384,15 @@ const layer = Layer.effect(
               messages: msgs,
               promptOps,
               mcpToolSearch: (yield* config.get()).aioven?.mcpToolSearch,
+              // the large tier, for main agents, when one is configured
+              advise: yield* Effect.gen(function* () {
+                const large = (yield* config.get()).aioven?.tiers?.large
+                if (!large || session.parentID || agent.mode === "subagent") return undefined
+                return (question: string) =>
+                  advise({ large, question, history: msgs, session, user: lastUser, agent }).pipe(
+                    Effect.catchCause((cause) => Effect.succeed(`Advisor unavailable: ${Cause.squash(cause)}`)),
+                  )
+              }),
             }).pipe(
               Effect.provideService(Plugin.Service, plugin),
               Effect.provideService(Permission.Service, permission),
@@ -1798,6 +1838,10 @@ function renderSkill(input: {
     return SkillInvocation.inject(body, outputs)
   })
 }
+
+const ADVISOR_PROMPT = `You are the advisor: a senior engineer reviewing a coding agent's work. You see its whole conversation, tool calls and results.
+Answer the agent's question with concrete, specific advice: the approach to take, the risk it is missing, or what to verify before declaring done.
+Push back if the evidence contradicts its plan. At most 250 words. No preamble.`
 
 // /goal: how often a run may be sent back, and how much recent history the judge sees
 const MAX_GOAL_CHECKS = 5

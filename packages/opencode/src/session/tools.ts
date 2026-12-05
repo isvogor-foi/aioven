@@ -48,6 +48,8 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
   promptOps: TaskPromptOps
   /** defer MCP tool schemas above this many tools (default 15; 0 = never) */
   mcpToolSearch?: number
+  /** consult the large tier (set only for main agents with a large tier configured) */
+  advise?: (question: string) => Effect.Effect<string>
 }) {
   const tools: Record<string, AITool> = {}
   const run = yield* EffectBridge.make()
@@ -394,6 +396,26 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
   const deferred = threshold > 0 && mcpTools.length > threshold
   const loaded = deferred ? loadedMcpTools(input.messages) : undefined
   if (deferred) tools[MCP_TOOL_SEARCH] = mcpToolSearch(mcpTools, input.model)
+  const advise = input.advise
+  if (advise)
+    tools.advisor = tool({
+      description:
+        "Ask a stronger model (the large tier) that sees this whole conversation. Use it before committing to an approach on a non-trivial task, when stuck, and before declaring a large task done. Costs large-model tokens; do not use it for simple steps.",
+      inputSchema: jsonSchema(
+        ProviderTransform.schema(input.model, {
+          type: "object",
+          properties: { question: { type: "string", description: "What you want advice on, with your current plan" } },
+          required: ["question"],
+          additionalProperties: false,
+        }),
+      ),
+      execute: (args) =>
+        run.promise(
+          advise(String(toRecord(args).question ?? "")).pipe(
+            Effect.map((output) => ({ title: "Advisor", metadata: {}, output })),
+          ),
+        ),
+    })
 
   for (const [key, entry] of mcpTools) {
     if (loaded && !loaded.has(key)) continue
