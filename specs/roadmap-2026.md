@@ -88,7 +88,7 @@ Priority: **P0** now, **P1** next, **P2** later. Size: **S** under a day, **M** 
 - [ ] **L** Plugins: bundle skills, hooks, agents and MCP, install them from git, with namespacing.
 - [ ] **M** Headless mode: `aioven -p`, a JSON-schema output, and stream-json, for CI.
 - [ ] **M** A GitHub Action built on headless mode.
-- [ ] **S** Import Claude Code `settings.json` permissions and hooks (AGENTS.md and CLAUDE.md are already read).
+- [x] **S** Import Claude Code `settings.json` permissions and hooks, opt-in with `aioven.claudeSettings: true` (user, project and local files; deny wins). Not mapped: `WebFetch(domain:…)` (webfetch has no patterns), non-command hooks, other events.
 - [x] **S** Editor integration through ACP: already there (`opencode acp`).
 
 ### P2: engineering health

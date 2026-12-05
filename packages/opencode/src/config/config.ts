@@ -1,4 +1,5 @@
 import { LayerNode } from "@opencode-ai/core/effect/layer-node"
+import { ClaudeSettings } from "@/aioven/claude-settings"
 import { httpClient } from "@opencode-ai/core/effect/app-node-platform"
 import { serviceUse } from "@opencode-ai/core/effect/service-use"
 import path from "path"
@@ -554,6 +555,21 @@ const layer = Layer.effect(
               mode: "primary" as const,
             },
           })
+        }
+
+        // aioven.claudeSettings: apply Claude Code permissions and hooks (opt-in: allow rules loosen, hooks run commands)
+        if (result.aioven?.claudeSettings) {
+          const imported = yield* Effect.promise(() => ClaudeSettings.load(ctx.worktree))
+          result.permission = ClaudeSettings.mergePermission(result.permission, imported.permission)
+          const own = result.aioven.hooks
+          result.aioven = {
+            ...result.aioven,
+            hooks: {
+              PreToolUse: [...(own?.PreToolUse ?? []), ...(imported.hooks.PreToolUse ?? [])],
+              PostToolUse: [...(own?.PostToolUse ?? []), ...(imported.hooks.PostToolUse ?? [])],
+              Stop: [...(own?.Stop ?? []), ...(imported.hooks.Stop ?? [])],
+            },
+          }
         }
 
         if (Flag.OPENCODE_PERMISSION) {

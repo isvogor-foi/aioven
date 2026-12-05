@@ -47,6 +47,10 @@ export const Info = Schema.Struct({
     description:
       "With more MCP tools than this, the model gets a search tool and loads MCP tools on demand instead of every schema up front (default 15; 0 = always send all)",
   }),
+  claudeSettings: Schema.optional(Schema.Boolean).annotate({
+    description:
+      "Also apply Claude Code settings.json (~/.claude, .claude/settings.json, .claude/settings.local.json): permissions allow/ask/deny and PreToolUse/PostToolUse/Stop hooks",
+  }),
   hooks: Schema.optional(
     Schema.Struct({
       PreToolUse: hookList("Before a tool runs; exit 2 blocks it and stderr tells the model why"),

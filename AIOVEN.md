@@ -123,6 +123,8 @@ Shell hooks in `aioven.hooks`, with Claude Code semantics. Each hook gets the ev
 
 The `Stop` example is a quality gate: the agent cannot finish while tests fail.
 
+**Claude Code settings:** set `"aioven": { "claudeSettings": true }` to also apply `~/.claude/settings.json`, `.claude/settings.json` and `.claude/settings.local.json`. That brings in `permissions.allow/ask/deny` (`Bash(npm test:*)` → bash `npm test *`, `Edit(./src/**)` → edit `src/**`, `mcp__server__tool`; deny wins) and command hooks for `PreToolUse`, `PostToolUse` and `Stop`. It is off by default because imported allow rules loosen permissions and hooks run commands. Hook input uses AIOven tool names and arguments (`bash`, `filePath`), so a hook that reads Claude Code's `tool_input.file_path` needs adjusting.
+
 ## Skills
 
 Removed:
