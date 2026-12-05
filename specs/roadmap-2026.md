@@ -1,0 +1,119 @@
+# AIOven vs the state of the art (December 2026)
+
+Compared against Claude Code's **public** documentation (docs map dated 2026-12-05) and public write-ups on agentic coding harnesses. No leaked or proprietary material was used.
+
+## What the best designs share
+
+1. **Skills are the unit of capability; agents are just isolation.** Claude Code loads skill descriptions up front and full bodies on use. Skills run inline or forked (`context: fork`), and subagents mostly exist to keep context clean. AIOven's skills-first branch already follows this.
+2. **Prompts suggest; the harness enforces.** Hooks, permission modes, sandboxing and policy files enforce behaviour. CLAUDE.md and skill text only ask for it.
+3. **Context is a budget.** The best harnesses use deferred tool schemas (MCP tool search), path-scoped rules, auto memory, compaction, and trimming of tool output.
+4. **Verification is built into the loop.** They wire tests, type errors (LSP), code review and "keep going until X" goals (`/goal`) into the agent's work.
+5. **Parallel work uses isolation.** Worktrees per agent, background agents, an agent view, workflows that fan out to many subagents, and cross-session messaging.
+6. **Multiple models.** A cheap model by default, plus an advisor or bigger model consulted at decision points, and effort levels.
+7. **Everything is observable.** Usage and cost, cache hits, status line, OpenTelemetry.
+8. **Everything is packaged.** Plugins bundle skills, hooks, agents and MCP; headless mode, the SDK and CI run the same harness.
+
+**AIOven's differentiators to keep:**
+- A cheapest-correct posture: model tiers, per-agent budgets, and caveman by default.
+- The blueprint view of components and interfaces.
+- The usage heat map.
+- The Rust TUI.
+
+AIOven's natural pitch: *the agent that spends the fewest tokens to get verified, correct changes.*
+
+## Todo
+
+Priority: **P0** now, **P1** next, **P2** later. Size: **S** under a day, **M** days, **L** a week or more. A **check** item needs a quick look at the code before you scope it.
+
+### P0: finish skills-first (the identity)
+- [ ] **L** Run the TUI on the V2 runtime, or bridge prompts to `SessionV2`. Inline grants, forks and V2 caveman are invisible until this is done.
+- [ ] **S** Close the legacy gap: `SessionPrompt.command` runs `` !`cmd` `` in skills and commands without a permission check.
+- [ ] **S** One argument convention: `$0` for skills on legacy, as V2 already does. Keep `$1` for old command files.
+- [ ] **M** Bundled skills in `core/src/aioven/skills/`:
+  - pantry, taster, thermometer and cookbook as skills;
+  - a `code-review` skill with severity-ranked findings;
+  - a `debug` skill;
+  - a `batch` skill (fan-out).
+- [ ] **M** V2 applies `tier` → model and `budget` per invocation. This needs the `aioven` config in V2, which now exists.
+- [ ] **M** Skill listing budget: cap the tokens spent on descriptions, and add per-skill on/off overrides for skills you didn't write.
+- [ ] **S** Store slash-skill uses durably, as a marker part, so the session skill tree survives a reload.
+
+### P0: safety and trust
+- [ ] **L** An OS sandbox for bash: bubblewrap or Landlock on Linux, Seatbelt on macOS. Allowlists for filesystem and network, and an excluded-commands list.
+- [ ] **M** Permission modes as one TUI switch: default, accept edits, plan (read-only), auto (classifier-approved), and don't ask.
+- [ ] **M** User hooks in config, with no JS plugin needed. Shell or HTTP commands on `PreToolUse`, `PostToolUse`, `SessionStart`, `PreCompact` and `Stop`. A blocking exit code denies the action.
+- [ ] **M** A rewind picker: undo the code, the conversation, or both, at any turn. Snapshots plus undo and redo exist; this adds the per-turn UI.
+- [ ] **S** Mark tool, MCP and web output as untrusted in context, as a prompt-injection defence.
+
+### P1: context engineering
+- [ ] **M** MCP tool search: send names only, and the schema on demand. This is the biggest win now that Playwright adds 25 tools.
+- [ ] **M** Path-scoped rules (`.claude/rules/*.md` with `paths:`) that load when matching files are touched.
+- [ ] **M** Auto memory: agent-written notes with an index, plus a memory page in the TUI.
+- [ ] **S** Trim large tool output: keep it out of context with a retrieval handle. **check** what `tool-output-store` already does.
+- [ ] **M** Compaction:
+  - keep the recipe, todos and blueprint across a compaction;
+  - idle compaction;
+  - a `/recap` command.
+- [ ] **S** Cache hygiene: warn before cache-busting actions such as changing the model or the caveman level mid-session, and keep the system prefix stable.
+
+### P1: verification loop
+- [ ] **M** A taster quality gate: run tests and typecheck on Stop before the agent declares done, with the failures fed back.
+- [ ] **S** Feed LSP diagnostics back after each edit and show them in the TUI. **check** whether legacy `lsp` is on by default.
+- [ ] **M** `/goal`: keep working until an evaluator (small tier) confirms the condition, capped by the budget.
+- [ ] **M** A ship flow: conventional commit, `gh pr create`, and a CI watch that auto-fixes failures (like `/ship` and `/steward`).
+
+### P1: parallel and long-running work
+- [ ] **L** `isolation: worktree` for forks and subagents that edit, with a merge-back view in the blueprint.
+- [ ] **M** Background forks (`background: true`) with a notification, and an agent view of every running session.
+- [ ] **M** An advisor tool: consult the large tier at decision points. This fits the tier model directly.
+- [ ] **L** Workflows: a script fans out many forks and returns one result.
+- [ ] **M** `/loop` and local scheduled tasks, for babysitting CI or running a nightly review.
+
+### P2: TUI
+- [ ] **S** The permission dialog shows a diff preview, plus "always for this skill".
+- [ ] **M** MCP page:
+  - OAuth login from the page;
+  - a form to add any server;
+  - project vs global scope;
+  - more presets (GitHub, Context7, Postgres);
+  - a persistent enable toggle.
+- [ ] **S** A per-skill enable toggle on the skills page.
+- [ ] **S** Cost in dollars per session, skill and tier, plus budget alerts. **check** the existing budget panel.
+- [ ] **S** Desktop notification or terminal bell when the agent needs input or finishes.
+- [ ] **S** A configurable status line.
+- [ ] **S** Paste images, and @-mention folders and URLs.
+
+### P2: ecosystem
+- [ ] **L** Plugins: bundle skills, hooks, agents and MCP, install them from git, with namespacing.
+- [ ] **M** Headless mode: `aioven -p`, a JSON-schema output, and stream-json, for CI.
+- [ ] **M** A GitHub Action built on headless mode.
+- [ ] **S** Import Claude Code `settings.json` permissions and hooks (AGENTS.md and CLAUDE.md are already read).
+- [ ] **S** Editor integration through ACP. **check** the state of `opencode/src/acp`.
+
+### P2: engineering health
+- [ ] **S** Fix the flaky `httpapi-listen` tests and the 5 s timeouts under load.
+- [ ] **M** Evals:
+  - skill-trigger accuracy;
+  - a small task suite on your own repos;
+  - tokens per verified task as the headline metric.
+- [ ] **S** Export OpenTelemetry (`observability` exists).
+- [ ] **L** Retire the legacy runtime once V2 reaches parity.
+
+## Suggested order
+1. TUI on V2, together with the `!cmd` fix.
+2. Permission modes and hooks.
+3. Rewind.
+4. MCP tool search.
+5. Taster gate and `/goal`.
+6. Worktree forks and background forks.
+7. Advisor tier.
+
+Steps 1–5 make AIOven safe and cheap; steps 6–7 make it scale.
+
+## Sources
+- [Claude Code features overview](https://code.claude.com/docs/en/features-overview)
+- [Claude Code docs map](https://code.claude.com/docs/en/claude_code_docs_map)
+- [Anthropic: effective context engineering for AI agents](https://www.anthropic.com/research/effective-context-engineering-for-ai-agents)
+- [Martin Fowler: context engineering for coding agents](https://martinfowler.com/articles/exploring-gen-ai/context-engineering-coding-agents.html)
+- [Harness engineering for agentic AI coding tools (arXiv 2602.14690)](https://arxiv.org/pdf/2602.14690)
+- [Agentic coding tools compared, 2026 (Requesty)](https://www.requesty.ai/blog/agentic-coding-tools-compared-2026-claude-code-cursor-codex-aider). Vendor comparisons disagree on benchmarks, so none are quoted here.
