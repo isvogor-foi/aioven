@@ -323,3 +323,12 @@ fn token_panel_shows_dollars_when_the_provider_prices_the_model() {
     assert!(s.contains("· $0.42"), "{s}");
     assert_eq!(crate::derive::dollars(0.0031), "$0.0031");
 }
+
+#[test]
+fn changing_the_model_mid_session_warns_about_the_cache() {
+    let mut a = app(Some(session("ses_1")));
+    assert_eq!(a.cache_cost_note(), "");
+    let ev = crate::types::Event::parse(r#"{"type":"message.updated","properties":{"sessionID":"ses_1","info":{"id":"m1","sessionID":"ses_1","role":"assistant","time":{"created":1},"agent":"bake","tokens":{"input":2000,"output":10,"reasoning":0,"cache":{"read":40000,"write":0}}}}}"#).expect("parses");
+    crate::store::apply(&mut a.store, ev);
+    assert!(a.cache_cost_note().contains("re-reads ~42"), "{}", a.cache_cost_note());
+}

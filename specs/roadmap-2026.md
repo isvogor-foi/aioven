@@ -55,7 +55,7 @@ Priority: **P0** now, **P1** next, **P2** later. Size: **S** under a day, **M** 
   - [x] keep the recipe and open todos across a compaction (the summary prompt is told to keep them verbatim and to name the recipe file). The blueprint is derived from the recipe, so it follows;
   - [ ] idle compaction;
   - [x] a `/recap` command (goal, done, decisions, open, next; no tools).
-- [ ] **S** Cache hygiene: warn before cache-busting actions such as changing the model or the caveman level mid-session, and keep the system prefix stable.
+- [x] **S** Cache hygiene: changing the model, an agent's model or the caveman level mid-session says how many tokens the next request re-reads uncached. The system prefix stays stable (guarded by `test/aioven/cache-safety.test.ts`). Known one-off misses: an MCP tool-search load (tool list changes) and `allowed-tools` grants.
 
 ### P1: verification loop
 - [x] **M** A quality gate: a `Stop` hook (e.g. `bun test`) sends the agent back with the failures, at most 3 times per run. Documented in AIOVEN.md.

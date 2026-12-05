@@ -634,6 +634,15 @@ impl App {
         tokio::spawn(async move { send_mcp(&api, &tx).await });
     }
 
+    /// Mid-session model or system-prompt changes miss the provider's prompt cache once: say how much is re-read.
+    pub fn cache_cost_note(&self) -> String {
+        let last = self.store.messages(&self.root).iter().rev().find_map(crate::types::Message::assistant).map(|a| a.tokens.input + a.tokens.cache.read + a.tokens.cache.write);
+        match last {
+            Some(t) if t > 0.0 => format!(" · cache miss: the next request re-reads ~{} tokens at full price", derive::tokens(t)),
+            _ => String::new(),
+        }
+    }
+
     fn save_global(&mut self, patch: serde_json::Value, done: String) {
         let (api, tx) = (self.api.clone(), self.tx.clone());
         tokio::spawn(async move {
@@ -825,7 +834,7 @@ impl App {
         self.menu_open = false;
         match item {
             Item::Model { provider, model } => {
-                self.notice = Some(format!("model for next prompts: {model}"));
+                self.notice = Some(format!("model for next prompts: {model}{}", self.cache_cost_note()));
                 self.model = Some((provider, model));
             }
             Item::Agent(a) => self.agent = a,
@@ -876,7 +885,7 @@ impl App {
                 self.variant = v;
             }
             Item::Terse(level) => {
-                self.save_global(serde_json::json!({ "aioven": { "terse": level } }), format!("caveman level: {level} (next prompt)"))
+                self.save_global(serde_json::json!({ "aioven": { "terse": level } }), format!("caveman level: {level} (next prompt){}", self.cache_cost_note()))
             }
             Item::TierModel { tier, provider, model } => self.save_global(
                 serde_json::json!({ "aioven": { "tiers": { tier.clone(): format!("{provider}/{model}") } } }),
@@ -1443,7 +1452,7 @@ impl App {
                     Some(i) => {
                         if let (Some(a), Some((label, Some(choice)))) = (self.agent_models.get(i).cloned(), rows.get(p.sel).cloned()) {
                             let label = label.trim_end_matches("  ✓").to_string();
-                            self.save_global(crate::agent_models::patch(&a, &choice), format!("{} → {label}", a.name));
+                            self.save_global(crate::agent_models::patch(&a, &choice), format!("{} → {label}{}", a.name, self.cache_cost_note()));
                         }
                         self.agents_popup = Some(AgentsPopup { agent: None, sel: i, query: String::new() });
                     }
