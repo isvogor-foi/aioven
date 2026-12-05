@@ -1,4 +1,5 @@
 import { SessionID, MessageID } from "./schema"
+import { AIOven } from "@/aioven"
 import { SessionV1 } from "@opencode-ai/core/v1/session"
 import { ProviderV2 } from "@opencode-ai/core/provider"
 import {
@@ -300,9 +301,12 @@ export const toModelMessagesEffect = Effect.fnUntraced(function* (
         if (part.type === "tool") {
           toolNames.add(part.tool)
           if (part.state.status === "completed") {
+            const untrusted = part.state.metadata?.untrusted
             const outputText = part.state.time.compacted
               ? "[Old tool result content cleared]"
-              : truncateToolOutput(part.state.output, options?.toolOutputMaxChars)
+              : typeof untrusted === "string"
+                ? AIOven.untrusted(untrusted, truncateToolOutput(part.state.output, options?.toolOutputMaxChars))
+                : truncateToolOutput(part.state.output, options?.toolOutputMaxChars)
             const attachments =
               part.state.time.compacted || options?.stripMedia
                 ? []

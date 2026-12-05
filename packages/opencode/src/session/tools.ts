@@ -1,4 +1,3 @@
-import { AIOven } from "@/aioven"
 import { Agent } from "@/agent/agent"
 import { SessionV1 } from "@opencode-ai/core/v1/session"
 import { Provider } from "@/provider/provider"
@@ -474,6 +473,8 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
           const truncated = yield* truncate.output(textParts.join("\n\n"), {}, input.agent)
           const metadata = {
             ...result.metadata,
+            // wrapped as <untrusted_content> when sent to the model (MessageV2), after truncation
+            untrusted: `mcp:${key}`,
             truncated: truncated.truncated,
             ...(truncated.truncated && { outputPath: truncated.outputPath }),
           }
@@ -481,7 +482,7 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
           const output = {
             title: "",
             metadata,
-            output: AIOven.untrusted(`mcp:${key}`, truncated.content),
+            output: truncated.content,
             attachments: attachments.map((attachment) => ({
               ...attachment,
               id: PartID.ascending(),

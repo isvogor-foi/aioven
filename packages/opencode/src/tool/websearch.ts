@@ -1,4 +1,3 @@
-import { AIOven } from "@/aioven"
 import { Effect, Schema } from "effect"
 import { HttpClient } from "effect/unstable/http"
 import * as Tool from "./tool"
@@ -134,11 +133,9 @@ export const WebSearchTool = Tool.define(
           const result = yield* callProvider(http, provider, params, ctx)
 
           return {
-            output: result
-              ? AIOven.untrusted("websearch", result)
-              : "No search results found. Please try a different query.",
+            output: result ?? "No search results found. Please try a different query.",
             title: `${title}: ${params.query}`,
-            metadata: { provider },
+            metadata: { provider, ...(result ? { untrusted: "websearch" } : {}) },
           }
         }).pipe(Effect.orDie),
     }

@@ -92,7 +92,7 @@ Status line: `bake M model` = main agent, its size (S/M/L) and model. While agen
 
 ## MCP tool search
 
-With more than 15 MCP tools (Playwright alone has 25), the model gets one `mcp_tool_search` tool instead of every schema. It searches by keywords or exact names, and what it finds stays loaded for the rest of the session. Set `aioven.mcpToolSearch` to change the threshold, or `0` to always send every tool.
+With more than 15 MCP tools (Playwright alone has 25), the model gets one `mcp_tool_search` tool instead of every schema. It searches by keywords or exact names, and what it finds stays loaded until the session is compacted. Loading a tool changes the tool list, so the next request misses the prompt cache once. Set `aioven.mcpToolSearch` to change the threshold, or `0` to always send every tool.
 
 ## Hooks
 
