@@ -84,6 +84,10 @@ Status line: `bake M model` = main agent, its size (S/M/L) and model. While agen
 - **Tools:** the `lsp` tool is on by default. `ast_grep` does structural search and rewrite (bundled `@ast-grep/cli`).
 - Nested `AGENTS.md` files are attached automatically the first time a file in that directory is read.
 
+## Goals
+
+`/goal <condition>` (e.g. `/goal all tests pass and the README documents the flag`) makes bake work until the condition holds. Each time it stops, the small model reads the recent conversation and replies MET or NOT MET with what is missing. Only tool results count as evidence, not promises. If the goal is not met, bake is sent back with the reason. The judge runs at most 5 times per run, and the next plain prompt ends the goal. For a check that runs a real command, use a `Stop` hook (below).
+
 ## MCP tool search
 
 With more than 15 MCP tools (Playwright alone has 25), the model gets one `mcp_tool_search` tool instead of every schema. It searches by keywords or exact names, and what it finds stays loaded for the rest of the session. Set `aioven.mcpToolSearch` to change the threshold, or `0` to always send every tool.

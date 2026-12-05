@@ -1051,6 +1051,31 @@ withManyMcpTools.instance(
   30_000,
 )
 
+it.instance(
+  "/goal sends the agent back until the judge says the goal is met",
+  () =>
+    Effect.gen(function* () {
+      const { llm } = yield* useServerConfig(providerCfg)
+      const prompt = yield* SessionPrompt.Service
+      const session = yield* (yield* Session.Service).create({ title: "Goal" })
+      yield* llm.text("done early")
+      yield* llm.text("NOT MET: the tests were never run")
+      yield* llm.text("ran the tests, all pass")
+      yield* llm.text("MET")
+      yield* prompt.command({ sessionID: session.id, command: "goal", arguments: "all tests pass" })
+
+      const inputs = yield* llm.inputs
+      expect(inputs).toHaveLength(4)
+      expect(JSON.stringify(inputs[1]?.messages)).toContain("Goal: all tests pass")
+      expect(JSON.stringify(inputs[2]?.messages)).toContain("Not met yet: the tests were never run")
+      const msgs = yield* MessageV2.filterCompactedEffect(session.id)
+      expect(
+        msgs.some((msg) => msg.parts.some((part) => part.type === "text" && part.metadata?.goal === "all tests pass")),
+      ).toBe(true)
+    }),
+  30_000,
+)
+
 it.instance("loop continues when finish is stop but assistant has tool parts", () =>
   Effect.gen(function* () {
     const { llm } = yield* useServerConfig(providerCfg)

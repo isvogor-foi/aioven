@@ -50,6 +50,7 @@ export function hints(template: string) {
 export const Default = {
   INIT: "init",
   REVIEW: "review",
+  GOAL: "goal",
 } as const
 
 export interface Interface {
@@ -89,6 +90,15 @@ const layer = Layer.effect(
         },
         subtask: true,
         hints: hints(PROMPT_REVIEW),
+      }
+
+      commands[Default.GOAL] = {
+        name: Default.GOAL,
+        description: "work until a condition holds (a small model checks it before stopping)",
+        source: "command",
+        template:
+          "Goal: $ARGUMENTS\n\nWork until this goal holds. Before you finish, verify it (run the tests or commands that prove it).",
+        hints: ["$ARGUMENTS"],
       }
 
       for (const [name, command] of Object.entries(cfg.command ?? {})) {

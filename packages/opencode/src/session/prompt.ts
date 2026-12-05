@@ -197,6 +197,51 @@ const layer = Layer.effect(
       return parts
     })
 
+    /** Ask a small model whether the goal holds, from the recent conversation. Errors count as met (never loop on them). */
+    const judgeGoal = Effect.fn("SessionPrompt.judgeGoal")(
+      function* (input: { goal: string; history: SessionV1.WithParts[]; session: Session.Info; user: SessionV1.User }) {
+        const ag = yield* agents.get("title")
+        if (!ag) return { met: true, reason: "" }
+        const mdl = ag.model
+          ? yield* provider.getModel(ag.model.providerID, ag.model.modelID)
+          : ((yield* provider.getSmallModel(input.user.model.providerID)) ??
+            (yield* provider.getModel(input.user.model.providerID, input.user.model.modelID)))
+        const recent = yield* MessageV2.toModelMessagesEffect(input.history.slice(-GOAL_CONTEXT_MESSAGES), mdl)
+        const text = yield* llm
+          .stream({
+            agent: { ...ag, prompt: GOAL_JUDGE_PROMPT },
+            user: input.user,
+            system: [],
+            small: true,
+            tools: {},
+            model: mdl,
+            sessionID: input.session.id,
+            retries: 1,
+            messages: [
+              ...recent,
+              {
+                role: "user",
+                content: `Goal: ${input.goal}\nHas the agent met this goal, judging only from the conversation? Reply MET, or NOT MET: <what is missing>.`,
+              },
+            ],
+          })
+          .pipe(
+            Stream.filter(LLMEvent.is.textDelta),
+            Stream.map((e) => e.text),
+            Stream.mkString,
+          )
+        const verdict = text.replace(/<think>[\s\S]*?<\/think>\s*/g, "").trim()
+        if (/^NOT MET\b/i.test(verdict))
+          return { met: false, reason: verdict.replace(/^NOT MET\s*:?\s*/i, "") || "unspecified" }
+        return { met: true, reason: verdict }
+      },
+      Effect.catchCause((cause) =>
+        Effect.logWarning("goal check failed; treating the goal as met", { error: Cause.squash(cause) }).pipe(
+          Effect.as({ met: true, reason: "" }),
+        ),
+      ),
+    )
+
     const title = Effect.fn("SessionPrompt.ensureTitle")(function* (input: {
       session: Session.Info
       history: SessionV1.WithParts[]
@@ -1092,6 +1137,7 @@ const layer = Layer.effect(
         let step = 0
         let nudgeState = TodoNudge.initial
         let stopFeedback = 0
+        let goalChecks = 0
         const session = yield* sessions.get(sessionID).pipe(Effect.orDie)
 
         while (true) {
@@ -1184,6 +1230,18 @@ const layer = Layer.effect(
                 stopFeedback++
                 yield* continueWith(
                   `<hook_feedback event="Stop">\n${result.feedback}\n</hook_feedback>\nA Stop hook rejected finishing. Fix the problem above, then finish.`,
+                )
+                continue
+              }
+            }
+            // /goal: a small model checks the condition; the agent continues until it holds (bounded)
+            const goal = session.parentID ? undefined : activeGoal(msgs)
+            if (goal !== undefined && goalChecks < MAX_GOAL_CHECKS) {
+              goalChecks++
+              const verdict = yield* judgeGoal({ goal, history: msgs, session, user: lastUser })
+              if (!verdict.met) {
+                yield* continueWith(
+                  `<goal_check>\nNot met yet: ${verdict.reason}\n</goal_check>\nKeep working until this holds: ${goal}`,
                 )
                 continue
               }
@@ -1527,9 +1585,14 @@ const layer = Layer.effect(
       const uniqueTemplateParts = templateParts
         .filter((part) => part.type !== "file" || !inputFiles.has(fileURLToPath(part.url)))
         // a durable marker so clients can show which skill the user ran
-        .map((part) =>
-          cmd.skill && part.type === "text" ? { ...part, metadata: { ...part.metadata, skill: cmd.name } } : part,
-        )
+        .map((part) => {
+          if (part.type !== "text") return part
+          if (cmd.skill) return { ...part, metadata: { ...part.metadata, skill: cmd.name } }
+          // read by the loop's goal check; a later plain prompt ends the goal
+          if (cmd.name === Command.Default.GOAL && input.arguments.trim())
+            return { ...part, metadata: { ...part.metadata, goal: input.arguments.trim() } }
+          return part
+        })
       const isSubtask = (agent.mode === "subagent" && cmd.subtask !== false) || cmd.subtask === true
       const parts = isSubtask
         ? [
@@ -1733,6 +1796,21 @@ function renderSkill(input: {
     }
     return SkillInvocation.inject(body, outputs)
   })
+}
+
+// /goal: how often a run may be sent back, and how much recent history the judge sees
+const MAX_GOAL_CHECKS = 5
+const GOAL_CONTEXT_MESSAGES = 12
+const GOAL_JUDGE_PROMPT = `You check whether a coding agent finished a goal. Judge only from the conversation: claims backed by tool results (tests passing, files written) count; promises do not.
+Reply with exactly one line: MET, or NOT MET: <the specific thing still missing>.`
+
+/** The goal of the latest real (non-synthetic) user prompt, set by `/goal` as `metadata.goal` on its text. */
+function activeGoal(messages: SessionV1.WithParts[]) {
+  const prompt = messages.findLast(
+    (message) => message.info.role === "user" && message.parts.some((part) => part.type === "text" && !part.synthetic),
+  )
+  const goal = prompt?.parts.find((part) => part.type === "text" && typeof part.metadata?.goal === "string")
+  return goal?.type === "text" && typeof goal.metadata?.goal === "string" ? goal.metadata.goal : undefined
 }
 
 // a Stop hook may send the agent back at most this many times per run, so a failing gate cannot loop forever

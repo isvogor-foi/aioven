@@ -60,7 +60,7 @@ Priority: **P0** now, **P1** next, **P2** later. Size: **S** under a day, **M** 
 ### P1: verification loop
 - [x] **M** A quality gate: a `Stop` hook (e.g. `bun test`) sends the agent back with the failures, at most 3 times per run. Documented in AIOVEN.md.
 - [x] **S** Feed LSP diagnostics back after each edit: already there (edit/write append LSP diagnostics to the tool result). AIOven also turns the `lsp` tool on by default.
-- [ ] **M** `/goal`: keep working until an evaluator (small tier) confirms the condition, capped by the budget.
+- [x] **M** `/goal <condition>`: when the agent stops, the small model judges the condition from the recent conversation; if it is not met, the agent is sent back with what is missing (at most 5 checks per run; a judge error counts as met). Not done: a token or cost budget cap.
 - [ ] **M** A ship flow: conventional commit, `gh pr create`, and a CI watch that auto-fixes failures (like `/ship` and `/steward`).
 
 ### P1: parallel and long-running work
