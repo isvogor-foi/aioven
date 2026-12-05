@@ -29,6 +29,7 @@ Priority: **P0** now, **P1** next, **P2** later. Size: **S** under a day, **M** 
 - [ ] **L** Run the TUI on the V2 runtime. **Blocked by V2 parity:** V2 has no task tool (subagents), no MCP tools, no LSP and no recipe/plan tools, so moving now would drop features. Those four are the real P0 for V2. Meanwhile, skills-first behaviour is brought to legacy where possible (items below). Forks stay V2-only (decision 9).
 - [x] **S** Close the legacy gap for skills: slash-run skills run `` !`cmd` `` only when the agent or `allowed-tools` already allow it (a deny wins); anything else fails with a reason. Command files keep upstream OpenCode behaviour (this repo's own `commit.md` relies on it).
 - [x] **S** One argument convention: `$0` for skills on legacy, as V2 already does. Command files keep `$1`.
+- [x] **M** `allowed-tools` / `disallowed-tools` on legacy (slash menu and skill tool): allows only lift an ask, restrictions deny and hide the tool, nothing overrides an agent deny; cleared when the session goes idle.
 - [ ] **M** Bundled skills in `core/src/aioven/skills/`:
   - pantry, taster, thermometer and cookbook as skills;
   - a `code-review` skill with severity-ranked findings;

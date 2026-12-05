@@ -34,7 +34,7 @@ import { ConfigMarkdown } from "@/config/markdown"
 import { SessionSummary } from "./summary"
 import { NamedError } from "@opencode-ai/core/util/error"
 import { SkillInvocation } from "@opencode-ai/core/skill/invocation"
-import type { Skill } from "@/skill"
+import { Skill } from "@/skill"
 import { SessionProcessor } from "./processor"
 import { Tool } from "@/tool/tool"
 import { Permission } from "@/permission"
@@ -1311,7 +1311,8 @@ const layer = Layer.effect(
             const result = yield* handle.process({
               user: lastUser,
               agent,
-              permission: session.permission,
+              // a running skill's disallowed-tools hide those tools too
+              permission: [...(session.permission ?? []), ...(yield* permission.grants(sessionID)).restrict],
               sessionID,
               parentSessionID: session.parentID,
               system,
@@ -1466,6 +1467,8 @@ const layer = Layer.effect(
               return template
             })
       ).trim()
+      if (cmd.skill)
+        yield* permission.grant(input.sessionID, Skill.grant(cmd.skill, (yield* InstanceState.context).directory))
 
       const taskModel = yield* Effect.gen(function* () {
         if (cmd.model) return Provider.parseModel(cmd.model)
@@ -1669,7 +1672,7 @@ function renderSkill(input: {
     )
     const commands = SkillInvocation.commands(body)
     if (commands.length === 0) return body
-    const grant = legacyGrant(input.skill, input.directory)
+    const grant = Skill.grant(input.skill, input.directory)
     const blocked = commands.find(
       (command) =>
         Permission.evaluate("bash", command, input.agentRules).action === "deny" ||
@@ -1698,17 +1701,6 @@ function renderSkill(input: {
     }
     return SkillInvocation.inject(body, outputs)
   })
-}
-
-/** A skill's allowed/disallowed tools as legacy permission rules, split as in V2: allows lift asks, restrictions deny. */
-export function legacyGrant(skill: Skill.Info, directory: string) {
-  const grant = SkillInvocation.rules(skill, {
-    CLAUDE_SKILL_DIR: path.dirname(skill.location),
-    CLAUDE_PROJECT_DIR: directory,
-  })
-  const legacy = (rules: ReadonlyArray<{ action: string; resource: string; effect: PermissionV1.Rule["action"] }>) =>
-    rules.map((rule) => ({ permission: rule.action, pattern: rule.resource, action: rule.effect }))
-  return { allow: legacy(grant.allow), restrict: legacy(grant.restrict) }
 }
 
 const bashRegex = /!`([^`]+)`/g

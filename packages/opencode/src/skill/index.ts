@@ -19,13 +19,13 @@ import { isRecord } from "@/util/record"
 import { escapeHtml } from "@/util/html"
 import { Skill as SkillSchema } from "@opencode-ai/schema/skill"
 import { SkillFrontmatter } from "@opencode-ai/core/skill/frontmatter"
+import { SkillInvocation } from "@opencode-ai/core/skill/invocation"
 
 const CLAUDE_EXTERNAL_DIR = ".claude"
 const AGENTS_EXTERNAL_DIR = ".agents"
 const EXTERNAL_SKILL_PATTERN = "skills/**/SKILL.md"
 const OPENCODE_SKILL_PATTERN = "{skill,skills}/**/SKILL.md"
 const SKILL_PATTERN = "**/SKILL.md"
-
 
 export const Info = Schema.Struct({
   name: Schema.String,
@@ -354,3 +354,14 @@ export const node = LayerNode.make({
 })
 
 export * as Skill from "."
+
+/** A skill's allowed/disallowed tools as legacy permission rules, split as in V2: allows lift asks, restrictions deny. */
+export function grant(skill: Info, directory: string) {
+  const rules = SkillInvocation.rules(skill, {
+    CLAUDE_SKILL_DIR: path.dirname(skill.location),
+    CLAUDE_PROJECT_DIR: directory,
+  })
+  const legacy = (list: ReadonlyArray<{ action: string; resource: string; effect: "allow" | "deny" }>) =>
+    list.map((rule) => ({ permission: rule.action, pattern: rule.resource, action: rule.effect }))
+  return { allow: legacy(rules.allow), restrict: legacy(rules.restrict) }
+}

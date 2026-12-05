@@ -13,7 +13,17 @@ export interface Interface {
   readonly ask: (input: PermissionV1.AskInput) => Effect.Effect<void, PermissionV1.Error>
   readonly reply: (input: PermissionV1.ReplyInput) => Effect.Effect<void, PermissionV1.NotFoundError>
   readonly list: () => Effect.Effect<ReadonlyArray<PermissionV1.Request>>
+  /**
+   * A running skill's tool rules for one session, until it goes idle. `allow` only lifts an "ask"; `restrict` only
+   * denies. Neither overrides a deny from the agent or config.
+   */
+  readonly grant: (sessionID: string, grant: Grant) => Effect.Effect<void>
+  readonly grants: (sessionID: string) => Effect.Effect<Grant>
+  readonly clearGrant: (sessionID: string) => Effect.Effect<void>
 }
+
+export type Grant = { readonly allow: PermissionV1.Ruleset; readonly restrict: PermissionV1.Ruleset }
+export const emptyGrant: Grant = { allow: [], restrict: [] }
 
 interface PendingEntry {
   info: PermissionV1.Request
@@ -23,6 +33,7 @@ interface PendingEntry {
 interface State {
   pending: Map<PermissionV1.ID, PendingEntry>
   approved: PermissionV1.Rule[]
+  grants: Map<string, Grant>
 }
 
 export function evaluate(permission: string, pattern: string, ...rulesets: PermissionV1.Ruleset[]): PermissionV1.Rule {
@@ -49,6 +60,7 @@ const layer = Layer.effect(
         const state = {
           pending: new Map<PermissionV1.ID, PendingEntry>(),
           approved: [],
+          grants: new Map<string, Grant>(),
         }
 
         yield* Effect.addFinalizer(() =>
@@ -65,12 +77,19 @@ const layer = Layer.effect(
     )
 
     const ask = Effect.fn("Permission.ask")(function* (input: PermissionV1.AskInput) {
-      const { approved, pending } = yield* InstanceState.get(state)
+      const { approved, pending, grants } = yield* InstanceState.get(state)
       const { ruleset, ...request } = input
+      const grant = grants.get(request.sessionID) ?? emptyGrant
       let needsAsk = false
 
       for (const pattern of request.patterns) {
-        const rule = evaluate(request.permission, pattern, ruleset, approved)
+        const base = evaluate(request.permission, pattern, ruleset, approved)
+        const rule =
+          base.action === "deny" || evaluate(request.permission, pattern, grant.restrict).action === "deny"
+            ? { ...base, action: "deny" as const }
+            : base.action === "ask" && evaluate(request.permission, pattern, grant.allow).action === "allow"
+              ? { ...base, action: "allow" as const }
+              : base
         yield* Effect.logInfo("evaluated", { permission: request.permission, pattern, action: rule })
         if (rule.action === "deny") {
           return yield* new PermissionV1.DeniedError({
@@ -171,7 +190,17 @@ const layer = Layer.effect(
       return Array.from(pending.values(), (item) => item.info)
     })
 
-    return Service.of({ ask, reply, list })
+    return Service.of({
+      ask,
+      reply,
+      list,
+      grant: (sessionID, grant) =>
+        InstanceState.get(state).pipe(Effect.map((data) => void data.grants.set(sessionID, grant))),
+      grants: (sessionID) =>
+        InstanceState.get(state).pipe(Effect.map((data) => data.grants.get(sessionID) ?? emptyGrant)),
+      clearGrant: (sessionID) =>
+        InstanceState.get(state).pipe(Effect.map((data) => void data.grants.delete(sessionID))),
+    })
   }),
 )
 

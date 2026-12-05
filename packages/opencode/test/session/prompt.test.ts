@@ -1871,6 +1871,30 @@ unix(
   30_000,
 )
 
+it.instance(
+  "a slash-run skill's disallowed-tools hide the tool until the session is idle",
+  () =>
+    Effect.gen(function* () {
+      const { dir, llm } = yield* useServerConfig(providerCfg)
+      yield* writeText(
+        path.join(dir, ".opencode", "skill", "readonly", "SKILL.md"),
+        ["---", "name: readonly", "description: x", "disallowed-tools: Bash", "---", "Look, do not touch."].join("\n"),
+      )
+      const { prompt, chat } = yield* boot()
+      const toolNames = (body: Record<string, unknown> | undefined) =>
+        JSON.stringify(body?.tools ?? [])
+      yield* llm.text("done")
+      yield* prompt.command({ sessionID: chat.id, command: "readonly", arguments: "" })
+      expect(toolNames((yield* llm.inputs).at(-1))).not.toContain('"bash"')
+      expect((yield* (yield* Permission.Service).grants(chat.id)).restrict).toEqual([])
+
+      yield* llm.text("again")
+      yield* prompt.prompt({ sessionID: chat.id, parts: [{ type: "text", text: "next" }] })
+      expect(toolNames((yield* llm.inputs).at(-1))).toContain('"bash"')
+    }),
+  30_000,
+)
+
 unix(
   "an agent deny blocks a skill's ! command even when allowed-tools lists it",
   () =>

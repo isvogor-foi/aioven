@@ -592,6 +592,47 @@ it.instance(
 )
 
 it.instance(
+  "skill grants lift an ask but never override a deny, and clear",
+  () =>
+    Effect.gen(function* () {
+      const permission = yield* Permission.Service
+      const sessionID = SessionID.make("session_grant")
+      const request = (perm: string, pattern: string) => ({
+        sessionID,
+        permission: perm,
+        patterns: [pattern],
+        metadata: {},
+        always: [],
+        // plan-mode style agent: edits denied, everything else asks, bash allowed
+        ruleset: [
+          { permission: "*", pattern: "*", action: "ask" as const },
+          { permission: "edit", pattern: "*", action: "deny" as const },
+          { permission: "bash", pattern: "*", action: "allow" as const },
+        ],
+      })
+      yield* permission.grant(sessionID, {
+        allow: [
+          { permission: "edit", pattern: "*", action: "allow" },
+          { permission: "read", pattern: "*", action: "allow" },
+        ],
+        restrict: [{ permission: "bash", pattern: "*", action: "deny" }],
+      })
+      // read asked for the agent: the skill's allow lifts it
+      expect(yield* ask(request("read", "src/a.ts"))).toBeUndefined()
+      // edit is denied by the agent: allowed-tools cannot re-enable it
+      expect(yield* fail(ask(request("edit", "src/a.ts")))).toBeInstanceOf(PermissionV1.DeniedError)
+      // disallowed-tools denies bash even though the agent allows it
+      expect(yield* fail(ask(request("bash", "ls")))).toBeInstanceOf(PermissionV1.DeniedError)
+      // another session is unaffected
+      expect(yield* ask({ ...request("bash", "ls"), sessionID: SessionID.make("session_other") })).toBeUndefined()
+      yield* permission.clearGrant(sessionID)
+      expect(yield* permission.grants(sessionID)).toEqual(Permission.emptyGrant)
+      expect(yield* ask(request("bash", "ls"))).toBeUndefined()
+    }),
+  { git: true },
+)
+
+it.instance(
   "ask - stays pending when action is ask",
   () =>
     Effect.gen(function* () {

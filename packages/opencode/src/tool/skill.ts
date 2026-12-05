@@ -2,6 +2,8 @@ import path from "path"
 import { Effect, Schema } from "effect"
 import { Ripgrep } from "@opencode-ai/core/ripgrep"
 import { Skill } from "../skill"
+import { Permission } from "@/permission"
+import { InstanceState } from "@/effect/instance-state"
 import * as Tool from "./tool"
 import DESCRIPTION from "./skill.txt"
 
@@ -14,6 +16,7 @@ export const SkillTool = Tool.define(
   Effect.gen(function* () {
     const skill = yield* Skill.Service
     const ripgrep = yield* Ripgrep.Service
+    const permission = yield* Permission.Service
 
     return {
       description: DESCRIPTION,
@@ -23,8 +26,10 @@ export const SkillTool = Tool.define(
           const info = yield* skill
             .require(params.name)
             .pipe(Effect.catchTag("Skill.NotFoundError", (error) => Effect.die(new Error(error.message))))
-          if (info.modelInvocable === false) return yield* Effect.die(new Error(`Skill "${info.name}" can only be run by the user (/${info.name})`))
-          if (info.incompatible) return yield* Effect.die(new Error(`Skill "${info.name}" cannot run here: ${info.incompatible}`))
+          if (info.modelInvocable === false)
+            return yield* Effect.die(new Error(`Skill "${info.name}" can only be run by the user (/${info.name})`))
+          if (info.incompatible)
+            return yield* Effect.die(new Error(`Skill "${info.name}" cannot run here: ${info.incompatible}`))
 
           yield* ctx.ask({
             permission: "skill",
@@ -32,6 +37,8 @@ export const SkillTool = Tool.define(
             always: [params.name],
             metadata: {},
           })
+          // the skill's allowed-tools / disallowed-tools apply until the session goes idle
+          yield* permission.grant(ctx.sessionID, Skill.grant(info, (yield* InstanceState.context).directory))
 
           const dir = path.dirname(info.location)
           const base = dir

@@ -52,6 +52,9 @@ const fakePermission = Permission.Service.of({
   ask: () => Effect.void,
   reply: () => Effect.void,
   list: () => Effect.succeed([]),
+  grant: () => Effect.void,
+  grants: () => Effect.succeed(Permission.emptyGrant),
+  clearGrant: () => Effect.void,
 } satisfies Permission.Interface)
 
 const fakeTruncate = Truncate.Service.of({
