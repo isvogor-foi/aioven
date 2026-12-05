@@ -218,7 +218,10 @@ async fn skills_page_turns_skills_off_and_back_on() {
     let skill = |name: &str| crate::types::Skill { name: name.into(), location: format!("/x/{name}/SKILL.md"), ..Default::default() };
     a.store.skills = vec![skill("lint"), skill("review")];
     a.update(Action::Skills);
-    a.skills_off = vec!["morning".into()];
+    // before the global list arrives, Enter changes nothing
+    a.update(Action::ListActivate);
+    assert!(a.skills_off.is_empty());
+    a.on_net(crate::app::NetMsg::SkillsOff(vec!["morning".into()]));
     let s = screen(&mut a, 160, 30);
     assert!(s.contains("Off · 1") && s.contains("morning"), "{s}");
     assert_eq!(a.skill_toggle_rows(), vec![("lint".to_string(), true), ("review".to_string(), true), ("morning".to_string(), false)]);

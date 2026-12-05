@@ -114,6 +114,8 @@ pub struct App {
     pub bell: bool,
     /// skills turned off in the global config (`skills.exclude`), shown on the skills page
     pub skills_off: Vec<String>,
+    /// set once the global list is read; toggling before that would overwrite it (arrays are replaced on patch)
+    pub skills_off_loaded: bool,
     pub session_list: Vec<Session>,
     /// P3: (query, matches) of the last "@file" search
     pub file_matches: (String, Vec<String>),
@@ -208,6 +210,7 @@ impl App {
             rewind: None,
             bell: false,
             skills_off: Vec::new(),
+            skills_off_loaded: false,
             session_list: Vec::new(),
             file_matches: (String::new(), Vec::new()),
             variant: None,
@@ -487,6 +490,10 @@ impl App {
 
     /// Turn the selected skill off or on for every project (global `skills.exclude`); the server reloads.
     fn skill_toggle(&mut self) {
+        if !self.skills_off_loaded {
+            self.notice = Some("still reading the global config…".into());
+            return;
+        }
         let Some((name, on)) = self.skill_toggle_rows().get(self.list_sel).cloned() else { return };
         let mut off = self.skills_off.clone();
         off.retain(|n| *n != name);
@@ -1059,7 +1066,10 @@ impl App {
                 }
             }
             NetMsg::Skills(list) => self.store.skills = list,
-            NetMsg::SkillsOff(list) => self.skills_off = list,
+            NetMsg::SkillsOff(list) => {
+                self.skills_off = list;
+                self.skills_off_loaded = true;
+            }
             NetMsg::Mode(mode) => self.perm_mode = mode,
             NetMsg::Mcp { status, tools } => self.mcp = Some((status, tools)),
             NetMsg::Error(e) => self.notice = Some(e),
