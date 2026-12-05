@@ -110,7 +110,7 @@ pub fn render_skills(f: &mut Frame, area: Rect, app: &mut App) {
 
 pub fn render_mcp(f: &mut Frame, area: Rect, app: &App) {
     let c = Theme::c();
-    let title = "MCP SERVERS · ↑↓ select · Enter connect / disconnect (this run) or add preset";
+    let title = "MCP SERVERS · ↑↓ select · Enter connect / disconnect (remembered for global servers) or add preset";
     if app.mcp.is_none() {
         f.render_widget(Paragraph::new(Span::styled("loading MCP servers…", Theme::muted())).block(panel(title)), area);
         return;
@@ -160,7 +160,7 @@ pub fn render_mcp(f: &mut Frame, area: Rect, app: &App) {
     }
     lines.push(Line::default());
     lines.push(Line::from(Span::styled(
-        "  connect / disconnect lasts until restart; set \"enabled\": false under mcp.<name> in your config to keep one off",
+        "  servers in your global config remember connect / disconnect (mcp.<name>.enabled); project servers change for this run only",
         Theme::muted(),
     )));
     f.render_widget(Paragraph::new(lines).block(panel(title)).wrap(Wrap { trim: false }), area);

@@ -73,11 +73,11 @@ Priority: **P0** now, **P1** next, **P2** later. Size: **S** under a day, **M** 
 ### P2: TUI
 - [x] **S** The permission dialog previews edit diffs (16 lines, coloured). Not done: "always for this skill" (grants already lift asks for a skill's `allowed-tools`).
 - [ ] **M** MCP page:
-  - OAuth login from the page;
-  - a form to add any server;
-  - project vs global scope;
-  - more presets (GitHub, Context7, Postgres);
-  - a persistent enable toggle.
+  - [ ] OAuth login from the page;
+  - [ ] a form to add any server;
+  - [ ] project vs global scope;
+  - [x] more presets: Context7 and Chrome DevTools (no key needed). GitHub and Postgres need credentials, so they wait for the add-server form;
+  - [x] a persistent enable toggle: Enter saves `mcp.<name>.enabled` for servers in the global config (verified live); project servers change for the run only.
 - [x] **S** A per-skill enable toggle on the skills page (Enter; writes the global `skills.exclude`, Off section turns them back on).
 - [x] **S** Dollars for the session (main agent plus its subagents) on the TOKENS BURNED Σ line, when the provider prices the model. Not done: per skill and per tier.
 - [x] **S** Terminal bell when the agent finishes or needs input (`AIOVEN_BELL=0` turns it off). Not done: OS desktop notifications.

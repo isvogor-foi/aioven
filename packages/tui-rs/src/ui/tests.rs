@@ -266,8 +266,9 @@ fn mcp_page_shows_status_tools_and_playwright_preset() {
     assert!(s.contains("✗ db  failed: spawn ENOENT") && s.contains("● github  connected · 2 tools"), "{s}");
     assert!(s.contains("search_issues · create_issue"), "{s}");
     assert!(s.contains("add playwright") && s.contains("npx -y @playwright/mcp@latest"), "{s}");
-    a.update(Action::ListMove(5));
-    assert_eq!(a.list_sel, 2, "clamped to the preset row");
+    assert!(s.contains("add context7") && s.contains("add chrome-devtools"), "{s}");
+    a.update(Action::ListMove(50));
+    assert_eq!(a.list_sel, 4, "clamped to the last preset row");
 }
 
 #[tokio::test]

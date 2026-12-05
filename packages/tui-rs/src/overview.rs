@@ -158,8 +158,12 @@ pub fn mcp_rows(status: &HashMap<String, McpState>, tools: &HashMap<String, Vec<
 }
 
 /// One-key MCP presets the page offers when they are not configured yet.
-pub const PRESETS: &[(&str, &str, &[&str])] =
-    &[("playwright", "browser automation (Playwright)", &["npx", "-y", "@playwright/mcp@latest"])];
+/// One-key MCP servers that need no API key.
+pub const PRESETS: &[(&str, &str, &[&str])] = &[
+    ("playwright", "browser automation (Playwright)", &["npx", "-y", "@playwright/mcp@latest"]),
+    ("context7", "up-to-date library docs (Context7)", &["npx", "-y", "@upstash/context7-mcp@latest"]),
+    ("chrome-devtools", "debug pages in Chrome: console, network, performance", &["npx", "-y", "chrome-devtools-mcp@latest"]),
+];
 
 /// Presets whose name is not configured.
 pub fn missing_presets(rows: &[McpRow]) -> Vec<&'static (&'static str, &'static str, &'static [&'static str])> {

@@ -534,12 +534,16 @@ impl App {
         match entry {
             McpEntry::Server(row) => {
                 let connect = !row.connected();
-                self.notice = Some(format!("{} {}… (this run only)", if connect { "connecting" } else { "disconnecting" }, row.name));
+                self.notice = Some(format!("{} {}…", if connect { "connecting" } else { "disconnecting" }, row.name));
                 let (api, tx) = (self.api.clone(), self.tx.clone());
                 tokio::spawn(async move {
                     match api.mcp_toggle(&row.name, connect).await {
                         Ok(()) => {
-                            let _ = tx.send(NetMsg::Notice(format!("{} {} (this run only)", row.name, if connect { "connected" } else { "disconnected" })));
+                            // servers from the global config remember the choice; project servers change for this run only
+                            let global = api.global_config().await.ok().is_some_and(|c| c.pointer(&format!("/mcp/{}", row.name)).is_some());
+                            let saved = global && api.patch_global(serde_json::json!({ "mcp": { row.name.clone(): { "enabled": connect } } })).await.is_ok();
+                            let scope = if saved { "saved in your global config" } else { "this run only" };
+                            let _ = tx.send(NetMsg::Notice(format!("{} {} ({scope})", row.name, if connect { "connected" } else { "disconnected" })));
                         }
                         Err(e) => {
                             let _ = tx.send(NetMsg::Error(format!("mcp {}: {e:#}", row.name)));
