@@ -272,6 +272,9 @@ impl Api {
         list.sort_by_key(|s| std::cmp::Reverse(s.time.updated));
         Ok(list)
     }
+    pub async fn global_config(&self) -> Result<Value> {
+        self.get("/global/config").await
+    }
     /// T24/T25: deep-merge a patch into the user's global config.
     pub async fn patch_global(&self, patch: Value) -> Result<()> {
         let res = self.http.patch(self.url("/global/config")).json(&patch).send().await?;

@@ -196,6 +196,10 @@ async fn run(
     loop {
         app.now = now_ms();
         terminal.draw(|f| ui::render(f, app))?;
+        if std::mem::take(&mut app.bell) {
+            use std::io::Write;
+            let _ = std::io::stdout().write_all(b"\x07").and_then(|_| std::io::stdout().flush());
+        }
         tokio::select! {
             Some(Ok(ev)) = keys.next() => {
                 match ev {

@@ -44,15 +44,22 @@ pub fn render_skills(f: &mut Frame, area: Rect, app: &mut App) {
     }
 
     lines.push(Line::default());
-    lines.push(heading(&format!("Skills · {} available", rows.len() - hidden)));
+    lines.push(heading(&format!("Skills · {} available", rows.len() - hidden - rows.iter().filter(|r| app.skills_off.contains(&r.name)).count())));
     let name_w = rows.iter().map(|r| r.name.chars().count()).max().unwrap_or(0).min(28);
-    for r in rows.iter().filter(|r| r.hidden.is_none()) {
+    let toggles = app.skill_toggle_rows();
+    app.list_sel = app.list_sel.min(toggles.len().saturating_sub(1));
+    let mut sel_line = 0;
+    let marker = |selected: bool| if selected { Span::styled("› ", Style::default().fg(Theme::c().aqua)) } else { Span::raw("  ") };
+    for (i, r) in rows.iter().filter(|r| r.hidden.is_none() && !app.skills_off.contains(&r.name)).enumerate() {
+        if i == app.list_sel {
+            sel_line = lines.len();
+        }
         let tag = format!("{} {:<9}", if r.fork { "⑂ fork  " } else { "  inline" }, r.source);
         let tier = r.tier.as_deref().map(|t| format!(" {t}")).unwrap_or_default();
         let flags = if r.flags.is_empty() { String::new() } else { format!(" [{}]", r.flags.join(", ")) };
         let used = name_w + tag.chars().count() + tier.chars().count() + flags.chars().count() + 6;
         lines.push(Line::from(vec![
-            Span::raw("  "),
+            marker(i == app.list_sel),
             Span::styled(format!("{:<name_w$}", fit(&r.name, name_w)), Theme::text().add_modifier(Modifier::BOLD)),
             styled(format!("  {tag}"), if r.fork { c.yellow } else { c.dim }),
             styled(tier, c.blue),
@@ -65,6 +72,19 @@ pub fn render_skills(f: &mut Frame, area: Rect, app: &mut App) {
                 styled("may call ⟶ ", c.dim),
                 styled(r.calls.join(", "), c.aqua),
             ]));
+        }
+    }
+
+    let on = toggles.iter().filter(|(_, on)| *on).count();
+    let off: Vec<&String> = toggles.iter().skip(on).map(|(n, _)| n).collect();
+    if !off.is_empty() {
+        lines.push(Line::default());
+        lines.push(heading(&format!("Off · {} (Enter turns back on)", off.len())));
+        for (j, name) in off.iter().enumerate() {
+            if on + j == app.list_sel {
+                sel_line = lines.len();
+            }
+            lines.push(Line::from(vec![marker(on + j == app.list_sel), styled(name.to_string(), c.muted), styled("  off", c.red)]));
         }
     }
 
@@ -81,11 +101,11 @@ pub fn render_skills(f: &mut Frame, area: Rect, app: &mut App) {
         }
     }
 
-    // ↑↓ scroll; clamp so the last line stays reachable
-    let max = lines.len().saturating_sub(area.height.saturating_sub(2) as usize);
-    app.list_sel = app.list_sel.min(max);
-    let title = "SKILLS · ⑂ fork runs in a child session · ↑↓ scroll · Ctrl+T s opens a used skill";
-    f.render_widget(Paragraph::new(lines).block(panel(title)).scroll((app.list_sel as u16, 0)), area);
+    // keep the selected row visible
+    let height = area.height.saturating_sub(2) as usize;
+    let scroll = (sel_line + 2).saturating_sub(height).min(lines.len().saturating_sub(height));
+    let title = "SKILLS · ⑂ fork runs in a child session · ↑↓ select · Enter on/off (all projects) · Ctrl+T s opens a used skill";
+    f.render_widget(Paragraph::new(lines).block(panel(title)).scroll((scroll as u16, 0)), area);
 }
 
 pub fn render_mcp(f: &mut Frame, area: Rect, app: &App) {

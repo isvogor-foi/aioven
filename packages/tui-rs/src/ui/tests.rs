@@ -209,7 +209,27 @@ async fn skills_page_lists_skills_calls_and_hidden_reasons() {
     assert_eq!(a.list_sel, 0);
     a.update(Action::ListMove(500));
     screen(&mut a, 160, 30);
-    assert!(a.list_sel < 20, "clamped by the renderer: {}", a.list_sel);
+    assert_eq!(a.list_sel, 1, "clamped to the last toggleable row");
+}
+
+#[tokio::test]
+async fn skills_page_turns_skills_off_and_back_on() {
+    let mut a = app(Some(session("ses_1")));
+    let skill = |name: &str| crate::types::Skill { name: name.into(), location: format!("/x/{name}/SKILL.md"), ..Default::default() };
+    a.store.skills = vec![skill("lint"), skill("review")];
+    a.update(Action::Skills);
+    a.skills_off = vec!["morning".into()];
+    let s = screen(&mut a, 160, 30);
+    assert!(s.contains("Off · 1") && s.contains("morning"), "{s}");
+    assert_eq!(a.skill_toggle_rows(), vec![("lint".to_string(), true), ("review".to_string(), true), ("morning".to_string(), false)]);
+    // lint off
+    a.update(Action::ListActivate);
+    assert_eq!(a.skills_off, vec!["morning".to_string(), "lint".to_string()]);
+    assert!(screen(&mut a, 160, 30).contains("Off · 2"));
+    // morning back on: rows are now review, morning, lint
+    a.update(Action::ListMove(1));
+    a.update(Action::ListActivate);
+    assert_eq!(a.skills_off, vec!["lint".to_string()]);
 }
 
 #[test]
@@ -264,4 +284,16 @@ async fn rewind_picker_lists_prompts_and_restores_the_chosen_one() {
     a.update(Action::PopupAccept);
     assert!(a.rewind.is_none());
     assert_eq!(a.input_text(), "first prompt");
+}
+
+#[tokio::test]
+async fn bell_rings_when_the_root_session_finishes_but_not_when_already_idle() {
+    let mut a = app(Some(session("ses_1")));
+    let status = |s: &str| crate::types::Event::parse(&format!(r#"{{"type":"session.status","properties":{{"sessionID":"ses_1","status":{{"type":"{s}"}}}}}}"#)).expect("parses");
+    a.on_event(status("idle"));
+    assert!(!a.bell);
+    a.on_event(status("busy"));
+    assert!(!a.bell);
+    a.on_event(status("idle"));
+    assert!(a.bell);
 }

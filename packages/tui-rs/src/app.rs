@@ -61,6 +61,8 @@ pub enum NetMsg {
     Created(Session),
     Config(serde_json::Value),
     Skills(Vec<crate::types::Skill>),
+    /// global `skills.exclude`
+    SkillsOff(Vec<String>),
     Mode(String),
     Mcp { status: std::collections::HashMap<String, crate::types::McpState>, tools: std::collections::HashMap<String, Vec<String>> },
     Error(String),
@@ -108,6 +110,10 @@ pub struct App {
     pub sessions_popup: Option<(String, usize)>,
     /// rewind picker: selected row (newest prompt first)
     pub rewind: Option<usize>,
+    /// ring the terminal bell on the next frame: the agent finished or needs input (off with AIOVEN_BELL=0)
+    pub bell: bool,
+    /// skills turned off in the global config (`skills.exclude`), shown on the skills page
+    pub skills_off: Vec<String>,
     pub session_list: Vec<Session>,
     /// P3: (query, matches) of the last "@file" search
     pub file_matches: (String, Vec<String>),
@@ -200,6 +206,8 @@ impl App {
             menu_open: false,
             sessions_popup: None,
             rewind: None,
+            bell: false,
+            skills_off: Vec::new(),
             session_list: Vec::new(),
             file_matches: (String::new(), Vec::new()),
             variant: None,
@@ -463,6 +471,52 @@ impl App {
         let rows = crate::overview::mcp_rows(status, tools);
         let presets = crate::overview::missing_presets(&rows);
         rows.into_iter().map(McpEntry::Server).chain(presets.into_iter().map(|p| McpEntry::Preset(p.0, p.1, p.2))).collect()
+    }
+
+    /// Skills page rows, in display order: usable skills (on), then globally excluded ones (off).
+    pub fn skill_toggle_rows(&self) -> Vec<(String, bool)> {
+        let home = std::env::var("HOME").unwrap_or_default();
+        let on: Vec<String> = crate::overview::skill_rows(&self.store.skills, self.api.directory(), &home)
+            .into_iter()
+            .filter(|r| r.hidden.is_none() && !self.skills_off.contains(&r.name))
+            .map(|r| r.name)
+            .collect();
+        let off = self.skills_off.iter().map(|n| (n.clone(), false)).collect::<Vec<_>>();
+        on.into_iter().map(|n| (n, true)).chain(off).collect()
+    }
+
+    /// Turn the selected skill off or on for every project (global `skills.exclude`); the server reloads.
+    fn skill_toggle(&mut self) {
+        let Some((name, on)) = self.skill_toggle_rows().get(self.list_sel).cloned() else { return };
+        let mut off = self.skills_off.clone();
+        off.retain(|n| *n != name);
+        if on {
+            off.push(name.clone());
+        }
+        self.skills_off = off.clone();
+        self.notice = Some(format!("{name} {} for all projects", if on { "off" } else { "on" }));
+        let (api, tx) = (self.api.clone(), self.tx.clone());
+        tokio::spawn(async move {
+            if let Err(e) = api.patch_global(serde_json::json!({ "skills": { "exclude": off } })).await {
+                let _ = tx.send(NetMsg::Notice(format!("could not change {name}: {e}")));
+            }
+        });
+        // the config change restarts the instance; read the list once it is back
+        self.load_skills(1500);
+    }
+
+    fn load_skills(&self, delay_ms: u64) {
+        let (api, tx) = (self.api.clone(), self.tx.clone());
+        tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(delay_ms)).await;
+            if let Ok(list) = api.skills().await {
+                let _ = tx.send(NetMsg::Skills(list));
+            }
+            if let Ok(cfg) = api.global_config().await {
+                let off = cfg.pointer("/skills/exclude").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default();
+                let _ = tx.send(NetMsg::SkillsOff(off));
+            }
+        });
     }
 
     fn mcp_activate(&mut self) {
@@ -1005,6 +1059,7 @@ impl App {
                 }
             }
             NetMsg::Skills(list) => self.store.skills = list,
+            NetMsg::SkillsOff(list) => self.skills_off = list,
             NetMsg::Mode(mode) => self.perm_mode = mode,
             NetMsg::Mcp { status, tools } => self.mcp = Some((status, tools)),
             NetMsg::Error(e) => self.notice = Some(e),
@@ -1027,6 +1082,13 @@ impl App {
                 Event::PartUpdated(p) => matches!(&p.kind, PartKind::Patch {}),
                 _ => false,
             };
+        let finished = matches!(&event, Event::SessionStatus { session_id, status }
+            if *session_id == self.root
+                && matches!(status, crate::types::SessionStatus::Idle)
+                && self.store.status.get(session_id).is_some_and(|s| !matches!(s, crate::types::SessionStatus::Idle)));
+        if finished || matches!(&event, Event::PermissionAsked(_) | Event::QuestionAsked(_)) {
+            self.bell = std::env::var("AIOVEN_BELL").map_or(true, |v| v != "0");
+        }
         if let Event::PartDelta { message_id, delta, .. } = &event {
             *self.out_chars.entry(message_id.clone()).or_default() += delta.chars().count();
         }
@@ -1278,12 +1340,7 @@ impl App {
             Action::Skills => {
                 self.view = if self.view == View::Skills { View::Chat } else { View::Skills };
                 self.list_sel = 0;
-                let (api, tx) = (self.api.clone(), self.tx.clone());
-                tokio::spawn(async move {
-                    if let Ok(list) = api.skills().await {
-                        let _ = tx.send(NetMsg::Skills(list));
-                    }
-                });
+                self.load_skills(0);
             }
             Action::Mcp => {
                 self.view = if self.view == View::Mcp { View::Chat } else { View::Mcp };
@@ -1292,9 +1349,10 @@ impl App {
             }
             Action::ListMove(d) => {
                 // MCP: a row; skills: a scroll offset the renderer clamps to the content
-                let last = if self.view == View::Mcp { self.mcp_entries().len().saturating_sub(1) } else { 10_000 };
+                let last = if self.view == View::Mcp { self.mcp_entries().len() } else { self.skill_toggle_rows().len() }.saturating_sub(1);
                 self.list_sel = self.list_sel.saturating_add_signed(d as isize).min(last);
             }
+            Action::ListActivate if self.view == View::Skills => self.skill_toggle(),
             Action::ListActivate => self.mcp_activate(),
             Action::Rewind => {
                 if self.root.is_empty() || self.rewind_points().is_empty() {
