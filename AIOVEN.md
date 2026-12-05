@@ -28,9 +28,10 @@ Every action has a key made of Enter, Esc, F1 or Ctrl+letter, which works in eve
 | Enter | send |
 | Ctrl+J, or `\` then Enter | new line (Shift/Alt+Enter also work where the terminal reports them) |
 | Ctrl+T then `0`–`9` | open agent tab N (0 = main) |
-| Ctrl+T then `g` / `u` / `s` / `c` | blueprint / usage / next skill / back to chat (`?` = cheatsheet) |
+| Ctrl+T then `g` / `u` / `s` / `c` / `f` | blueprint / usage / next skill / back to chat / focus panes (`?` = cheatsheet) |
 | Ctrl+N | next tab: agents → blueprint → usage → agents |
-| F1 | keyboard cheatsheet (also Ctrl+T `?`, or Ctrl+P → Keyboard shortcuts) |
+| F1 | keyboard cheatsheet (also Ctrl+T `?`, or Ctrl+P → Keyboard shortcuts); flows into two columns on short screens |
+| Paste | multi-line text is inserted as is (bracketed paste), never sent line by line; in the menu or the connect key prompt it types one line |
 | `/` or `\` at line start | skills (✦) and commands; ↑↓ choose, Tab complete, Enter run, Esc close |
 | `/connect`, `/sessions` | log in to a model provider; open a past session or start a new one |
 | `@path` | mention a file: a file picker opens while you type; mentioned files (and images) are attached |
@@ -38,9 +39,10 @@ Every action has a key made of Enter, Esc, F1 or Ctrl+letter, which works in eve
 | Ctrl+E | edit the prompt in `$VISUAL`/`$EDITOR` (fallback vi) |
 | Ctrl+P | menu: agents & models, keyboard shortcuts, sessions (rename / undo / redo / export / delete), reasoning level, theme, connect provider, usage stats, caveman level, model per tier, model for next prompts, bake/recipe, transcript detail, blueprint, background, stop all, quit (type to filter) |
 | Ctrl+B | move running foreground subagents to the background (in tmux press it twice) |
-| Ctrl+↑ | focus chat, then blueprint (↑↓ / j k / PgUp PgDn / g G scroll; Esc or i back to typing) |
+| Ctrl+↑ or Ctrl+T `f` | focus chat, then blueprint (↑↓ / j k / PgUp PgDn / g G scroll; Esc or i back to typing) |
 | `[` `]` in the focused blueprint | select a changed file; Enter shows its diff (Esc back) |
 | Mouse wheel | scroll chat or blueprint under the pointer |
+| ← / → | on the usage page, with an empty prompt: change year (otherwise they move the cursor) |
 | Esc | stop the agent you're viewing (asks y/n); in blueprint/usage, back to chat |
 | Ctrl+X | stop all busy agents (asks y/n) |
 | Tab / Shift+Tab | switch the main agent bake ⇄ recipe |
@@ -48,7 +50,7 @@ Every action has a key made of Enter, Esc, F1 or Ctrl+letter, which works in eve
 | y / a / n | permission prompt: once / always / reject |
 | Ctrl+C twice | quit |
 
-Extras where the terminal supports them: Ctrl/Alt+0–9 (tabs), Ctrl+G (blueprint), Ctrl+U (usage), Alt+S (next skill).
+Extras where the terminal supports them: Alt+0–9, and Ctrl+0–9 with the kitty keyboard protocol (tabs), Ctrl+G (blueprint), Ctrl+U (usage), Alt+S (next skill).
 
 **Blueprint:** boxes with interfaces (◇) and ports (▶ out, ◀ in), with arrows between neighbours. Its source is the recipe, else the latest design in the chat (recipe format or Mermaid), else the changed files.
 

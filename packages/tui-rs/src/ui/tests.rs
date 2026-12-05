@@ -156,3 +156,31 @@ async fn cheatsheet_leader_and_backslash_newline() {
     a.update(Action::Send);
     assert_eq!(a.input.lines(), ["first", ""]);
 }
+
+#[tokio::test]
+async fn cheatsheet_fits_short_screens_and_paste_keeps_newlines() {
+    let mut a = app(Some(session("ses_1")));
+    a.update(Action::Cheatsheet);
+    // 160x30: one column would cut the last group, so it flows into two
+    let s = screen(&mut a, 160, 30);
+    assert!(s.contains("PROMPT") && s.contains("MENUS") && s.contains("Ctrl+C twice"), "{s}");
+    a.update(Action::PopupClose);
+    a.update(Action::Paste("line one\r\nline two".into()));
+    assert_eq!(a.input.lines(), ["line one", "line two"]);
+    // pasting into the menu filter types one line, never the prompt
+    a.update(Action::OpenMenu);
+    a.update(Action::Paste("the\nme".into()));
+    assert_eq!(a.menu_query, "theme");
+    assert_eq!(a.input.lines(), ["line one", "line two"]);
+}
+
+#[tokio::test]
+async fn cheatsheet_scrolls_on_80x24() {
+    let mut a = app(Some(session("ses_1")));
+    a.update(Action::Cheatsheet);
+    let s = screen(&mut a, 80, 24);
+    assert!(s.contains("↑↓ scroll") && s.contains("PROMPT") && !s.contains("Ctrl+C twice"), "{s}");
+    a.update(Action::PopupMove(50));
+    let s = screen(&mut a, 80, 24);
+    assert!(s.contains("Ctrl+C twice"), "{s}");
+}

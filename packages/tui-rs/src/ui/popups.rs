@@ -235,27 +235,56 @@ pub fn render_agents(f: &mut Frame, area: Rect, app: &App) {
 }
 
 /// T44 keyboard cheatsheet (from keys::CHEATSHEET); any key closes it.
+/// Groups flow into two columns when one column would not fit the screen height.
 pub fn render_cheatsheet(f: &mut Frame, area: Rect, app: &App) {
     if !app.cheatsheet {
         return;
     }
-    let rows: usize = crate::keys::CHEATSHEET.iter().map(|(_, items)| items.len() + 2).sum();
-    let rect = centered(area, 96, rows as u16 + 2);
-    let key_w = 32usize;
-    let mut lines: Vec<Line> = Vec::new();
-    for (group, items) in crate::keys::CHEATSHEET {
-        lines.push(Line::from(Span::styled(group.to_uppercase(), Theme::title())));
-        for (keys, what) in items.iter() {
-            lines.push(Line::from(vec![
-                Span::styled(format!("  {:<key_w$}", keys), Style::default().fg(Theme::c().aqua)),
-                Span::styled(what.to_string(), Theme::text()),
-            ]));
-        }
-        lines.push(Line::default());
-    }
+    let key_w = crate::keys::CHEATSHEET.iter().flat_map(|(_, items)| items.iter()).map(|(k, _)| k.chars().count()).max().unwrap_or(0) + 2;
+    let groups: Vec<Vec<Line>> = crate::keys::CHEATSHEET
+        .iter()
+        .map(|(group, items)| {
+            std::iter::once(Line::from(Span::styled(group.to_uppercase(), Theme::title())))
+                .chain(items.iter().map(|(keys, what)| {
+                    Line::from(vec![
+                        Span::styled(format!("  {:<key_w$}", keys), Style::default().fg(Theme::c().aqua)),
+                        Span::styled(what.to_string(), Theme::text()),
+                    ])
+                }))
+                .chain(std::iter::once(Line::default()))
+                .collect()
+        })
+        .collect();
+    let rows: usize = groups.iter().map(Vec::len).sum();
+    let two = rows as u16 + 2 > area.height.saturating_sub(2) && area.width >= 120;
+    // split after the group that brings the left column closest to half the rows
+    let split = if two {
+        (1..groups.len())
+            .min_by_key(|&i| (groups[..i].iter().map(Vec::len).sum::<usize>() * 2).abs_diff(rows))
+            .unwrap_or(groups.len())
+    } else {
+        groups.len()
+    };
+    let left: Vec<Line> = groups[..split].concat();
+    let right: Vec<Line> = groups[split..].concat();
+    let total = left.len().max(right.len()) as u16;
+    let rect = centered(area, if two { 190 } else { 100 }, total + 2);
+    // T45: on screens too short even for two columns, scroll instead of cutting rows off
+    let overflow = total.saturating_sub(rect.height.saturating_sub(2));
+    let scroll = app.cheatsheet_scroll.min(overflow);
+    let title = if overflow > 0 { "KEYBOARD SHORTCUTS · ↑↓ scroll · any other key closes" } else { "KEYBOARD SHORTCUTS · any key closes" };
     f.render_widget(Clear, rect);
-    f.render_widget(
-        Paragraph::new(lines).block(panel("KEYBOARD SHORTCUTS · any key closes").border_style(Style::default().fg(Theme::c().blue)).style(Style::default().bg(Theme::c().panel))),
-        rect,
-    );
+    let block = panel(title).border_style(Style::default().fg(Theme::c().blue)).style(Style::default().bg(Theme::c().panel));
+    let inner = block.inner(rect);
+    f.render_widget(block, rect);
+    let cols = ratatui::layout::Layout::horizontal(if two {
+        vec![ratatui::layout::Constraint::Percentage(50), ratatui::layout::Constraint::Percentage(50)]
+    } else {
+        vec![ratatui::layout::Constraint::Percentage(100)]
+    })
+    .split(inner);
+    f.render_widget(Paragraph::new(left).scroll((scroll, 0)), cols[0]);
+    if two {
+        f.render_widget(Paragraph::new(right).scroll((scroll, 0)), cols[1]);
+    }
 }

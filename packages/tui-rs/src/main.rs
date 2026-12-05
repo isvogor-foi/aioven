@@ -28,7 +28,7 @@ use std::time::Duration;
 
 use anyhow::{Context, Result};
 use crossterm::event::{
-    DisableMouseCapture, EnableMouseCapture, Event as TermEvent, EventStream, KeyboardEnhancementFlags,
+    DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture, Event as TermEvent, EventStream, KeyboardEnhancementFlags,
     MouseEventKind, PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags,
 };
 use crossterm::execute;
@@ -147,7 +147,7 @@ fn enter_tui() -> Result<bool> {
     use std::io::Write;
     enable_raw_mode()?;
     let mut out = stdout();
-    execute!(out, EnterAlternateScreen, EnableMouseCapture)?;
+    execute!(out, EnterAlternateScreen, EnableMouseCapture, EnableBracketedPaste)?;
     // kitty protocol: lets Shift+Enter and Ctrl+digits be told apart (ignored by terminals without it)
     let enhanced =
         execute!(out, PushKeyboardEnhancementFlags(KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES)).is_ok();
@@ -166,7 +166,7 @@ fn leave_tui(enhanced: bool) {
     }
     let _ = out.write_all(b"\x1b[>4;0m");
     let _ = disable_raw_mode();
-    let _ = execute!(out, DisableMouseCapture, LeaveAlternateScreen, crossterm::cursor::Show);
+    let _ = execute!(out, DisableBracketedPaste, DisableMouseCapture, LeaveAlternateScreen, crossterm::cursor::Show);
     let _ = out.flush();
 }
 
@@ -200,6 +200,11 @@ async fn run(
                 match ev {
                     TermEvent::Key(key) => {
                         if let Some(action) = keys::map_key(key, &app.key_context()) {
+                            app.update(action);
+                        }
+                    }
+                    TermEvent::Paste(text) => {
+                        if let Some(action) = keys::map_paste(text, &app.key_context()) {
                             app.update(action);
                         }
                     }

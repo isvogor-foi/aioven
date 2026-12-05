@@ -4,6 +4,7 @@
 use std::collections::HashSet;
 
 use tokio::sync::mpsc::UnboundedSender;
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use tui_textarea::TextArea;
 
 use crate::api::Api;
@@ -100,6 +101,8 @@ pub struct App {
     pub leader: bool,
     /// T44: keyboard cheatsheet open
     pub cheatsheet: bool,
+    /// T45: first cheatsheet row shown (it scrolls when the screen is too short)
+    pub cheatsheet_scroll: u16,
     /// P6: reasoning variants per (provider, model)
     pub variants: std::collections::HashMap<(String, String), Vec<String>>,
     pub usage: Option<crate::usage::Usage>,
@@ -174,6 +177,7 @@ impl App {
             agents_popup: None,
             leader: false,
             cheatsheet: false,
+            cheatsheet_scroll: 0,
             variants: Default::default(),
             usage: None,
             usage_year: 0,
@@ -236,7 +240,7 @@ impl App {
         } else {
             Popup::None
         };
-        KeyContext { modal, in_chat: self.view == View::Chat, focus: self.focus, popup, usage: self.view == View::Usage, diff: matches!(self.view, View::Diff(_)), leader: self.leader }
+        KeyContext { modal, in_chat: self.view == View::Chat, focus: self.focus, popup, usage: self.view == View::Usage, diff: matches!(self.view, View::Diff(_)), leader: self.leader, input_empty: self.input_text().is_empty() }
     }
 
     pub fn input_text(&self) -> String {
@@ -927,9 +931,25 @@ impl App {
             Action::Cheatsheet => {
                 self.menu_open = false;
                 self.cheatsheet = true;
+                self.cheatsheet_scroll = 0;
             }
             Action::PopupClose if self.cheatsheet => self.cheatsheet = false,
+            // the renderer clamps the scroll to what overflows
+            Action::PopupMove(d) if self.cheatsheet => self.cheatsheet_scroll = (self.cheatsheet_scroll as i32 + d as i32).clamp(0, 200) as u16,
             Action::Newline => self.input.insert_newline(),
+            Action::Paste(text) => match self.key_context().popup {
+                // query-style popups (menu filter, API key, session search, rename) take one line
+                Popup::Menu | Popup::Connect | Popup::Sessions | Popup::Rename | Popup::AgentModels => text
+                    .chars()
+                    .filter(|c| !c.is_control())
+                    .for_each(|c| self.update(Action::MenuInput(KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE)))),
+                _ => {
+                    self.focus = Focus::Input;
+                    self.input.insert_str(text.replace("\r\n", "\n").replace('\r', "\n"));
+                    self.popup_sel = 0;
+                    self.search_files();
+                }
+            },
             Action::NextTab => {
                 // T43: agent tabs, then blueprint, then usage, then back to the first agent
                 let tabs = self.tabs();

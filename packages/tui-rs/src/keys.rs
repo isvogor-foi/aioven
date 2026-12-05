@@ -48,6 +48,8 @@ pub struct KeyContext {
     pub diff: bool,
     /// T43: Ctrl+T was pressed; the next key picks a tab
     pub leader: bool,
+    /// the prompt is empty (←/→ only switch the usage year then, so they still move the cursor while typing)
+    pub input_empty: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -96,30 +98,34 @@ pub enum Action {
     NextTab,
     /// T44: show the keyboard cheatsheet
     Cheatsheet,
+    /// T45: bracketed paste; newlines stay in the prompt instead of sending it
+    Paste(String),
 }
 
 /// T44: every binding, grouped; the single source for the cheatsheet popup.
 pub const CHEATSHEET: &[(&str, &[(&str, &str)])] = &[
     ("Prompt", &[
         ("Enter", "send"),
-        ("Ctrl+J  or  \\ then Enter", "new line (Shift/Alt+Enter too, where the terminal supports it)"),
+        ("Ctrl+J  or  \\ then Enter", "new line (also Shift/Alt+Enter where supported)"),
         ("/ or \\ at line start", "skills and commands"),
         ("@path", "attach a file"),
+        ("paste", "multi-line text stays in the prompt"),
         ("!command", "run a shell command"),
         ("Ctrl+E", "edit the prompt in $EDITOR"),
         ("Tab / Shift+Tab", "switch bake ⇄ recipe"),
     ]),
     ("Tabs", &[
         ("Ctrl+T then 0–9", "agent tab (0 = main)"),
-        ("Ctrl+T then g / u / s / c", "blueprint / usage / skills / chat"),
+        ("Ctrl+T then g / u / s / c / f", "blueprint / usage / skills / chat / focus"),
         ("Ctrl+N", "next tab (agents → blueprint → usage)"),
-        ("Ctrl+G · Ctrl+U · Ctrl/Alt+0–9", "same, where the terminal supports them"),
+        ("Ctrl+G · Ctrl+U · Alt+0–9", "same, where the terminal supports them"),
         ("Esc", "back to chat"),
     ]),
     ("Panes", &[
-        ("Ctrl+↑", "focus chat, then blueprint (↑↓ PgUp PgDn scroll, Esc back)"),
-        ("[ ] then Enter", "in the blueprint: pick a changed file, open its diff"),
-        ("PgUp / PgDn", "scroll chat"),
+        ("Ctrl+↑  or  Ctrl+T then f", "focus chat → blueprint (j k scroll, Esc back)"),
+        ("[ ] then Enter", "blueprint: pick a changed file, open its diff"),
+        ("PgUp / PgDn · mouse wheel", "scroll chat (Shift: blueprint)"),
+        ("← / →", "usage page, empty prompt: change year"),
         ("Ctrl+O", "compact ⇄ full transcript"),
     ]),
     ("Agents", &[
@@ -129,8 +135,8 @@ pub const CHEATSHEET: &[(&str, &[(&str, &str)])] = &[
         ("y / a / n", "permission: once / always / reject"),
     ]),
     ("Menus", &[
-        ("Ctrl+P", "menu: agents & models, sessions, connect, usage, theme, …"),
-        ("F1  or  Ctrl+T then ?", "this cheatsheet"),
+        ("Ctrl+P", "menu: models, sessions, connect, theme, …"),
+        ("F1  or  Ctrl+T then ?", "this cheatsheet (↑↓ scroll, any other key closes)"),
         ("Ctrl+C twice", "quit"),
     ]),
 ];
@@ -188,13 +194,22 @@ pub fn map_key(key: KeyEvent, ctx: &KeyContext) -> Option<Action> {
             KeyCode::Char('u') => Action::Usage,
             KeyCode::Char('s') => Action::NextSkill,
             KeyCode::Char('c') => Action::BackToChat,
+            KeyCode::Char('f') => Action::FocusNext,
             KeyCode::Char('?') | KeyCode::Char('h') => Action::Cheatsheet,
             _ => Action::LeaderCancel,
         });
     }
 
     match ctx.popup {
-        Popup::Cheatsheet => return Some(Action::PopupClose),
+        Popup::Cheatsheet => {
+            return Some(match key.code {
+                KeyCode::Up | KeyCode::Char('k') => Action::PopupMove(-1),
+                KeyCode::Down | KeyCode::Char('j') => Action::PopupMove(1),
+                KeyCode::PageUp => Action::PopupMove(-10),
+                KeyCode::PageDown => Action::PopupMove(10),
+                _ => Action::PopupClose,
+            });
+        }
         Popup::Menu | Popup::Connect | Popup::Sessions | Popup::Rename | Popup::AgentModels => {
             return match key.code {
                 KeyCode::Up => Some(Action::PopupMove(-1)),
@@ -227,8 +242,8 @@ pub fn map_key(key: KeyEvent, ctx: &KeyContext) -> Option<Action> {
         KeyCode::Char('t') if ctrl => return Some(Action::Leader),
         KeyCode::Char('n') if ctrl => return Some(Action::NextTab),
         KeyCode::F(1) => return Some(Action::Cheatsheet),
-        KeyCode::Left if ctx.usage => return Some(Action::Year(-1)),
-        KeyCode::Right if ctx.usage => return Some(Action::Year(1)),
+        KeyCode::Left if ctx.usage && ctx.input_empty => return Some(Action::Year(-1)),
+        KeyCode::Right if ctx.usage && ctx.input_empty => return Some(Action::Year(1)),
         KeyCode::Up if ctrl => return Some(Action::FocusNext),
         _ => {}
     }
@@ -275,6 +290,14 @@ pub fn map_key(key: KeyEvent, ctx: &KeyContext) -> Option<Action> {
     }
 }
 
+/// T45: pasted text; ignored under a modal or the cheatsheet so it can't answer a prompt by accident.
+pub fn map_paste(text: String, ctx: &KeyContext) -> Option<Action> {
+    if ctx.modal != Modal::None || ctx.popup == Popup::Cheatsheet || text.is_empty() {
+        return None;
+    }
+    Some(Action::Paste(text))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -283,7 +306,7 @@ mod tests {
     fn k(code: KeyCode, m: KeyModifiers) -> KeyEvent {
         KeyEvent::new(code, m)
     }
-    const CHAT: KeyContext = KeyContext { modal: Modal::None, in_chat: true, focus: Focus::Input, popup: Popup::None, usage: false, diff: false, leader: false };
+    const CHAT: KeyContext = KeyContext { modal: Modal::None, in_chat: true, focus: Focus::Input, popup: Popup::None, usage: false, diff: false, leader: false, input_empty: true };
 
     #[test]
     fn tabs_never_type() {
@@ -344,6 +367,7 @@ mod tests {
         assert_eq!(map_key(k(KeyCode::F(1), KeyModifiers::NONE), &CHAT), Some(Action::Cheatsheet));
         let sheet = KeyContext { popup: Popup::Cheatsheet, ..CHAT };
         assert_eq!(map_key(k(KeyCode::Char('q'), KeyModifiers::NONE), &sheet), Some(Action::PopupClose));
+        assert_eq!(map_key(k(KeyCode::Down, KeyModifiers::NONE), &sheet), Some(Action::PopupMove(1)));
     }
 
     #[test]
@@ -354,5 +378,18 @@ mod tests {
         let diff = KeyContext { focus: Focus::Files, diff: true, in_chat: false, ..CHAT };
         assert_eq!(map_key(k(KeyCode::Esc, KeyModifiers::NONE), &diff), Some(Action::BackToChat));
         assert_eq!(map_key(k(KeyCode::Char('e'), KeyModifiers::CONTROL), &CHAT), Some(Action::Editor));
+    }
+
+    #[test]
+    fn paste_leader_focus_and_usage_arrows() {
+        assert_eq!(map_paste("a\nb".into(), &CHAT), Some(Action::Paste("a\nb".into())));
+        let perm = KeyContext { modal: Modal::Permission, ..CHAT };
+        assert_eq!(map_paste("y".into(), &perm), None);
+        let leader = KeyContext { leader: true, ..CHAT };
+        assert_eq!(map_key(k(KeyCode::Char('f'), KeyModifiers::NONE), &leader), Some(Action::FocusNext));
+        let usage = KeyContext { usage: true, in_chat: false, ..CHAT };
+        assert_eq!(map_key(k(KeyCode::Left, KeyModifiers::NONE), &usage), Some(Action::Year(-1)));
+        let typing = KeyContext { input_empty: false, ..usage };
+        assert!(matches!(map_key(k(KeyCode::Left, KeyModifiers::NONE), &typing), Some(Action::Input(_))));
     }
 }
