@@ -35,12 +35,12 @@ Priority: **P0** now, **P1** next, **P2** later. Size: **S** under a day, **M** 
   - [x] a `code-review` skill with severity-ranked findings;
   - [x] a `debug` skill (reproduce → hypothesise → test → fix with a regression test);
   - [x] a `batch` skill (fan-out to parallel subagents, then one verification).
-- [ ] **M** V2 applies `tier` → model and `budget` per invocation. This needs the `aioven` config in V2, which now exists.
+- [ ] **M** _Deferred: V2 parity first._ V2 applies `tier` → model and `budget` per invocation. This needs the `aioven` config in V2, which now exists.
 - [x] **M** Skill listing budget: `skills.listingBudget` (default 8,000 characters, split evenly, never under 120 per skill; deterministic, so cache-safe). Per-skill on/off is the skills-page toggle.
 - [x] **S** Store slash-skill uses durably (`metadata.skill` on the prompt's text part), so the session skill tree survives a reload.
 
 ### P0: safety and trust
-- [ ] **L** An OS sandbox for bash: bubblewrap or Landlock on Linux, Seatbelt on macOS. Allowlists for filesystem and network, and an excluded-commands list.
+- [ ] **L** _Deferred: needs per-OS kernel features (bubblewrap/Landlock/Seatbelt) and testing on each platform._ An OS sandbox for bash: bubblewrap or Landlock on Linux, Seatbelt on macOS. Allowlists for filesystem and network, and an excluded-commands list.
 - [x] **M** Permission modes as one TUI switch (Ctrl+T `p`, Ctrl+P): normal, ask, accept-edits, read-only. Modes only tighten (accept-edits only lifts edit asks) and never override a deny. Not done: an `auto` mode with a classifier (needs a cheap judge model per call), and persisting the mode across restarts.
 - [x] **M** User hooks in config (`aioven.hooks`), with no JS plugin needed: `PreToolUse`, `PostToolUse` and `Stop`, Claude Code exit-code semantics. Not done: `SessionStart`, `PreCompact`, HTTP hooks.
 - [x] **M** A rewind picker (Ctrl+T `r`, Ctrl+P): undo any prompt and everything after, files and conversation together. Not done: rewinding code only or conversation only (the legacy revert API does both).
@@ -64,10 +64,10 @@ Priority: **P0** now, **P1** next, **P2** later. Size: **S** under a day, **M** 
 - [x] **M** A ship flow: bundled `/ship` skill (slash only): checks, branch, conventional commit, push, `gh pr create`, `gh pr checks --watch` with up to 3 fix rounds, review comments. Never merges or force-pushes.
 
 ### P1: parallel and long-running work
-- [ ] **L** `isolation: worktree` for forks and subagents that edit, with a merge-back view in the blueprint.
-- [ ] **M** Background forks (`background: true`) with a notification, and an agent view of every running session.
+- [ ] **L** _Deferred: forks are V2-only (decision 9), blocked by V2 parity._ `isolation: worktree` for forks and subagents that edit, with a merge-back view in the blueprint.
+- [ ] **M** _Deferred: V2-only forks._ Background forks (`background: true`) with a notification, and an agent view of every running session.
 - [x] **M** An `advisor` tool for bake and recipe: the large tier (`aioven.tiers.large`) reads the whole conversation and answers a question. Only offered when a large tier is configured.
-- [ ] **L** Workflows: a script fans out many forks and returns one result.
+- [ ] **L** _Deferred: builds on V2 forks._ Workflows: a script fans out many forks and returns one result.
 - [ ] **M** `/loop` and local scheduled tasks, for babysitting CI or running a nightly review.
 
 ### P2: TUI
@@ -85,7 +85,7 @@ Priority: **P0** now, **P1** next, **P2** later. Size: **S** under a day, **M** 
 - [ ] **S** Paste images, and @-mention folders and URLs.
 
 ### P2: ecosystem
-- [ ] **L** Plugins: bundle skills, hooks, agents and MCP, install them from git, with namespacing.
+- [ ] **L** _Deferred: needs a package format and install/trust design._ Plugins: bundle skills, hooks, agents and MCP, install them from git, with namespacing.
 - [x] **M** Headless mode: `aioven -p "…"` (= `aioven run`), `--schema` for JSON-schema output on stdout (exit 1 if the model produces none), and `--format json` for streamed JSON events (already upstream). Verified live against a mock provider.
 - [ ] **M** A GitHub Action built on headless mode.
 - [x] **S** Import Claude Code `settings.json` permissions and hooks, opt-in with `aioven.claudeSettings: true` (user, project and local files; deny wins). Not mapped: `WebFetch(domain:…)` (webfetch has no patterns), non-command hooks, other events.
