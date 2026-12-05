@@ -29,7 +29,7 @@ Every action has a key made of Enter, Esc, F1 or Ctrl+letter, which works in eve
 | Ctrl+J, or `\` then Enter | new line (Shift/Alt+Enter also work where the terminal reports them) |
 | Ctrl+T then `0`–`9` | open agent tab N (0 = main) |
 | Ctrl+T then `g` / `u` / `s` / `c` / `f` | blueprint / usage / next skill / back to chat / focus panes (`?` = cheatsheet) |
-| Ctrl+T then `k` | skills page: this session's skill tree (agent → subagents, skills each used, tokens; `/name` = you ran it with `/`, shown for this run only), every skill (inline or ⑂ fork, source, tier, which skills it may call), hidden skills with the reason |
+| Ctrl+T then `k` | skills page: this session's skill tree (agent → subagents, skills each used, tokens; `/name` = you ran it with `/`), every skill (inline or ⑂ fork, source, tier, which skills it may call), hidden skills with the reason |
 | Ctrl+T then `m` | MCP page: each server's status and tools; ↑↓ + Enter connects or disconnects (this run only); the `+ add playwright` row saves Playwright to your global config and starts it |
 | Ctrl+N | next tab: agents → blueprint → usage → agents |
 | F1 | keyboard cheatsheet (also Ctrl+T `?`, or Ctrl+P → Keyboard shortcuts); flows into two columns on short screens |

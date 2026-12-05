@@ -35,7 +35,7 @@ pub fn build(app: &App) -> Text<'static> {
                 let text: String = parts
                     .iter()
                     .filter_map(|p| match &p.kind {
-                        PartKind::Text { text } => Some(text.as_str()),
+                        PartKind::Text { text, .. } => Some(text.as_str()),
                         _ => None,
                     })
                     .collect::<Vec<_>>()
@@ -53,7 +53,7 @@ pub fn build(app: &App) -> Text<'static> {
             Message::Assistant(a) => {
                 for p in parts {
                     match &p.kind {
-                        PartKind::Text { text } if !text.trim().is_empty() => {
+                        PartKind::Text { text, .. } if !text.trim().is_empty() => {
                             lines.extend(markdown::render(text, palette()).lines);
                         }
                         PartKind::Reasoning { text } if !app.compact && !text.trim().is_empty() => {

@@ -37,7 +37,7 @@ Priority: **P0** now, **P1** next, **P2** later. Size: **S** under a day, **M** 
   - a `batch` skill (fan-out).
 - [ ] **M** V2 applies `tier` → model and `budget` per invocation. This needs the `aioven` config in V2, which now exists.
 - [ ] **M** Skill listing budget: cap the tokens spent on descriptions, and add per-skill on/off overrides for skills you didn't write.
-- [ ] **S** Store slash-skill uses durably, as a marker part, so the session skill tree survives a reload.
+- [x] **S** Store slash-skill uses durably (`metadata.skill` on the prompt's text part), so the session skill tree survives a reload.
 
 ### P0: safety and trust
 - [ ] **L** An OS sandbox for bash: bubblewrap or Landlock on Linux, Seatbelt on macOS. Allowlists for filesystem and network, and an excluded-commands list.

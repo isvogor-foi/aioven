@@ -209,6 +209,9 @@ pub enum PartKind {
     Text {
         #[serde(default)]
         text: String,
+        /// `skill` = the slash-run skill this prompt came from
+        #[serde(default)]
+        metadata: Option<Value>,
     },
     Reasoning {
         #[serde(default)]

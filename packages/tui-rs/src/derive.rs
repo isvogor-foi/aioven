@@ -129,7 +129,7 @@ pub fn chat_design(store: &Store, root: &str) -> Option<crate::plan_model::Desig
             .parts(m.id())
             .iter()
             .filter_map(|p| match &p.kind {
-                crate::types::PartKind::Text { text } => Some(text.as_str()),
+                crate::types::PartKind::Text { text, .. } => Some(text.as_str()),
                 _ => None,
             })
             .collect::<Vec<_>>()
@@ -185,7 +185,7 @@ pub fn transcript(store: &Store, session: &str) -> String {
         out.push_str(&format!("\n## {who}\n\n"));
         for p in store.parts(m.id()) {
             match &p.kind {
-                crate::types::PartKind::Text { text } if !text.trim().is_empty() => {
+                crate::types::PartKind::Text { text, .. } if !text.trim().is_empty() => {
                     out.push_str(text.trim_end());
                     out.push_str("\n\n");
                 }

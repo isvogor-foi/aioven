@@ -82,7 +82,7 @@ pub fn apply(store: &mut Store, event: Event) {
             }
             if let Some(part) = store.parts.get_mut(&message_id).and_then(|l| l.iter_mut().find(|p| p.id == part_id)) {
                 match &mut part.kind {
-                    PartKind::Text { text } | PartKind::Reasoning { text } => text.push_str(&delta),
+                    PartKind::Text { text, .. } | PartKind::Reasoning { text } => text.push_str(&delta),
                     _ => {}
                 }
             }
@@ -144,7 +144,7 @@ mod tests {
 
         apply(&mut s, ev(r#"{"type":"message.part.updated","properties":{"sessionID":"s","part":{"id":"p1","messageID":"m2","sessionID":"s","type":"text","text":"he"}}}"#));
         apply(&mut s, ev(r#"{"type":"message.part.delta","properties":{"sessionID":"s","messageID":"m2","partID":"p1","field":"text","delta":"llo"}}"#));
-        assert_eq!(s.parts("m2")[0].kind, PartKind::Text { text: "hello".into() });
+        assert_eq!(s.parts("m2")[0].kind, PartKind::Text { text: "hello".into(), metadata: None });
 
         apply(&mut s, ev(r#"{"type":"message.part.removed","properties":{"sessionID":"s","messageID":"m2","partID":"p1"}}"#));
         assert!(s.parts("m2").is_empty());

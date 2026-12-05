@@ -1866,6 +1866,8 @@ unix(
 
         const sent = JSON.stringify((yield* llm.inputs).at(-1)?.messages)
         expect(sent).toContain("Greet Ada from skill-dir-ok")
+        const [first] = yield* (yield* Session.Service).messages({ sessionID: chat.id })
+        expect(first.parts.find((part) => part.type === "text")).toMatchObject({ metadata: { skill: "greet" } })
       }),
     ),
   30_000,
@@ -1881,8 +1883,7 @@ it.instance(
         ["---", "name: readonly", "description: x", "disallowed-tools: Bash", "---", "Look, do not touch."].join("\n"),
       )
       const { prompt, chat } = yield* boot()
-      const toolNames = (body: Record<string, unknown> | undefined) =>
-        JSON.stringify(body?.tools ?? [])
+      const toolNames = (body: Record<string, unknown> | undefined) => JSON.stringify(body?.tools ?? [])
       yield* llm.text("done")
       yield* prompt.command({ sessionID: chat.id, command: "readonly", arguments: "" })
       expect(toolNames((yield* llm.inputs).at(-1))).not.toContain('"bash"')

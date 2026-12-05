@@ -1495,9 +1495,12 @@ const layer = Layer.effect(
       const inputFiles = new Set(
         input.parts?.filter((part) => new URL(part.url).protocol === "file:").map((part) => fileURLToPath(part.url)),
       )
-      const uniqueTemplateParts = templateParts.filter(
-        (part) => part.type !== "file" || !inputFiles.has(fileURLToPath(part.url)),
-      )
+      const uniqueTemplateParts = templateParts
+        .filter((part) => part.type !== "file" || !inputFiles.has(fileURLToPath(part.url)))
+        // a durable marker so clients can show which skill the user ran
+        .map((part) =>
+          cmd.skill && part.type === "text" ? { ...part, metadata: { ...part.metadata, skill: cmd.name } } : part,
+        )
       const isSubtask = (agent.mode === "subagent" && cmd.subtask !== false) || cmd.subtask === true
       const parts = isSubtask
         ? [

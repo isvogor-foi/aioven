@@ -740,7 +740,7 @@ impl App {
                     .parts(&msg)
                     .iter()
                     .filter_map(|p| match &p.kind {
-                        crate::types::PartKind::Text { text } => Some(text.clone()),
+                        crate::types::PartKind::Text { text, .. } => Some(text.clone()),
                         _ => None,
                     })
                     .collect::<Vec<_>>()

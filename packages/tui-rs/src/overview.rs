@@ -97,23 +97,33 @@ fn walk(store: &Store, session: &str, depth: usize, out: &mut Vec<TreeRow>) {
 }
 
 fn used_skills(store: &Store, session: &str) -> Vec<String> {
-    let slash = store
-        .commands_run
-        .get(session)
-        .into_iter()
-        .flatten()
-        .filter(|name| store.skills.iter().any(|s| &s.name == *name))
-        .map(|name| format!("/{name}"));
-    let mut out: Vec<String> = slash.collect();
+    let mut out: Vec<String> = Vec::new();
+    let mut add = |name: String| {
+        if !out.contains(&name) {
+            out.push(name);
+        }
+    };
     for m in store.messages(session) {
         for p in store.parts(m.id()) {
-            if let PartKind::Tool { tool, state, .. } = &p.kind {
-                if let Some(name) = (tool == "skill").then(|| state.input().get("name").and_then(|v| v.as_str())).flatten() {
-                    if !out.iter().any(|n| n == name) {
-                        out.push(name.to_string());
+            match &p.kind {
+                PartKind::Text { metadata: Some(meta), .. } => {
+                    if let Some(name) = meta.get("skill").and_then(|v| v.as_str()) {
+                        add(format!("/{name}"));
                     }
                 }
+                PartKind::Tool { tool, state, .. } if tool == "skill" => {
+                    if let Some(name) = state.input().get("name").and_then(|v| v.as_str()) {
+                        add(name.to_string());
+                    }
+                }
+                _ => {}
             }
+        }
+    }
+    // live `command.executed` events cover prompts whose messages are not loaded yet
+    for name in store.commands_run.get(session).into_iter().flatten() {
+        if store.skills.iter().any(|s| &s.name == name) {
+            add(format!("/{name}"));
         }
     }
     out
@@ -196,9 +206,13 @@ mod tests {
         for name in ["review", "init", "review"] {
             crate::store::apply(&mut store, crate::types::Event::CommandExecuted { session_id: "root".into(), name: name.into() });
         }
+        // the durable marker on a stored prompt (survives reloads)
+        let ev = |json: &str| crate::types::Event::parse(json).expect("event parses");
+        crate::store::apply(&mut store, ev(r#"{"type":"message.updated","properties":{"sessionID":"root","info":{"id":"m1","sessionID":"root","role":"user","time":{"created":1},"agent":"bake"}}}"#));
+        crate::store::apply(&mut store, ev(r#"{"type":"message.part.updated","properties":{"sessionID":"root","part":{"id":"p1","messageID":"m1","sessionID":"root","type":"text","text":"Review…","metadata":{"skill":"lint"}}}}"#));
         let tree = session_tree(&store, "root");
         assert_eq!(tree.len(), 2);
-        assert_eq!((tree[0].depth, tree[0].skills.clone()), (0, vec!["/review".to_string()]));
+        assert_eq!((tree[0].depth, tree[0].skills.clone()), (0, vec!["/lint".to_string(), "/review".to_string()]));
         assert_eq!((tree[1].depth, tree[1].label.as_str()), (1, "agent · Find files"));
     }
 
