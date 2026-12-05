@@ -8,11 +8,14 @@ import { InstructionContext } from "../instruction-context"
 import { SystemContextRegistry } from "./registry"
 import { FSUtil } from "../fs-util"
 import { Global } from "../global"
+import { Config } from "../config"
+import { AIOvenDefaults } from "../aioven"
 
 const builtIns = Layer.effectDiscard(
   Effect.gen(function* () {
     const location = yield* Location.Service
     const registry = yield* SystemContextRegistry.Service
+    const config = yield* Config.Service
     const environment = [
       "<env>",
       `  Working directory: ${location.directory}`,
@@ -37,14 +40,26 @@ const builtIns = Layer.effectDiscard(
         baseline: (date) => `Today's date: ${date}`,
         update: (_previous, date) => `Today's date is now: ${date}`,
       }),
+      // AIOven's caveman style, on by default at ultra; read per turn so the TUI's level switch applies mid-session
+      SystemContext.make({
+        key: SystemContext.Key.make("aioven/style"),
+        codec: Schema.toCodecJson(Schema.Literals(["off", "lite", "full", "ultra"])),
+        load: config.entries().pipe(Effect.map((entries) => Config.latest(entries, "aioven")?.terse ?? "ultra")),
+        baseline: style,
+        update: (_previous, level) => ["The writing style changed. It replaces the previous style.", style(level)].join("\n"),
+      }),
     ])
 
     yield* registry.register({ key: SystemContext.Key.make("core/builtins"), load: Effect.succeed(context) })
   }),
 )
 
+function style(level: AIOvenDefaults.Terse) {
+  return AIOvenDefaults.style(level) ?? "# Style: normal\nWrite in plain, complete prose."
+}
+
 export const node = makeLocationNode({
   name: "system-context-builtins",
   layer: builtIns,
-  deps: [Location.node, SystemContextRegistry.node, InstructionContext.node, FSUtil.node, Global.node],
+  deps: [Location.node, Config.node, SystemContextRegistry.node, InstructionContext.node, FSUtil.node, Global.node],
 })

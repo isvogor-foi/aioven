@@ -4,6 +4,7 @@ import { Schema } from "effect"
 import { NonNegativeInt, PositiveInt, type DeepMutable } from "../../schema"
 import { ConfigExperimental } from "../../config/experimental"
 import { ConfigReference } from "../../config/reference"
+import { ConfigAIOven } from "../../config/aioven"
 import { ConfigAgentV1 } from "./agent"
 import { ConfigAttachmentV1 } from "./attachment"
 import { ConfigCommandV1 } from "./command"
@@ -166,35 +167,7 @@ export const Info = Schema.Struct({
       }),
     }),
   ),
-  aioven: Schema.optional(
-    Schema.Struct({
-      tiers: Schema.optional(
-        Schema.Struct({
-          small: Schema.optional(Schema.String),
-          medium: Schema.optional(Schema.String),
-          large: Schema.optional(Schema.String),
-        }),
-      ).annotate({ description: "Model for each tier, in provider/model format" }),
-      terse: Schema.optional(Schema.Literals(["off", "lite", "full", "ultra"])).annotate({
-        description: "How compactly agents write and think (default: ultra)",
-      }),
-      theme: Schema.optional(Schema.String).annotate({
-        description: "Colour theme of the AIOven terminal client (blue, midnight, mono, light)",
-      }),
-      agents: Schema.optional(
-        Schema.Record(
-          Schema.String,
-          Schema.Struct({
-            tier: Schema.optional(Schema.Literals(["small", "medium", "large"])),
-            model: Schema.optional(Schema.String).annotate({
-              description: "Model for this agent (provider/model); empty = use its tier's model",
-            }),
-            budget: Schema.optional(PositiveInt).annotate({ description: "Soft token budget per run" }),
-          }),
-        ),
-      ),
-    }),
-  ).annotate({ description: "AIOven harness settings: model tiers, terse mode and per-agent budgets" }),
+  aioven: Schema.optional(ConfigAIOven.Info),
   experimental: Schema.optional(
     Schema.Struct({
       disable_paste_summary: Schema.optional(Schema.Boolean),

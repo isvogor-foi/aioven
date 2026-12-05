@@ -2022,6 +2022,9 @@ export type Config = {
     preserve_recent_tokens?: number
     reserved?: number
   }
+  /**
+   * AIOven harness settings: model tiers, terse mode and per-agent budgets
+   */
   aioven?: {
     tiers?: {
       small?: string

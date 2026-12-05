@@ -87,6 +87,14 @@ describe("Config", () => {
     }),
   )
 
+  it.effect("keeps AIOven settings when migrating v1 configuration", () =>
+    Effect.sync(() => {
+      const aioven = { terse: "lite" as const, theme: "mono", agents: { bake: { model: "google/gemini-2.5-flash-lite" } } }
+      const migrated = Schema.decodeUnknownSync(Config.Info)(ConfigMigrateV1.migrate({ snapshot: false, aioven }))
+      expect(migrated.aioven).toEqual(aioven)
+    }),
+  )
+
   it.effect("migrates v1 provider setup options into AISDK settings", () =>
     Effect.sync(() => {
       const migrated = ConfigMigrateV1.migrate({

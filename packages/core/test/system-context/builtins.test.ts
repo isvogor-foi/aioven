@@ -6,6 +6,8 @@ import { LayerNode } from "@opencode-ai/core/effect/layer-node"
 import { Location } from "@opencode-ai/core/location"
 import { FSUtil } from "@opencode-ai/core/fs-util"
 import { Global } from "@opencode-ai/core/global"
+import { AIOvenDefaults } from "@opencode-ai/core/aioven"
+import { Config } from "@opencode-ai/core/config"
 import { AbsolutePath } from "@opencode-ai/core/schema"
 import { SystemContext } from "@opencode-ai/core/system-context"
 import { SystemContextBuiltIns } from "@opencode-ai/core/system-context/builtins"
@@ -32,6 +34,23 @@ const it = testEffect(
   AppNodeBuilder.build(builtInsNode, [
     [Location.node, locationLayer],
     [Global.node, Global.layerWith({ config: "/global" })],
+  ]),
+)
+const styleSetting: { terse?: AIOvenDefaults.Terse } = {}
+const itWithStyle = testEffect(
+  AppNodeBuilder.build(builtInsNode, [
+    [Location.node, locationLayer],
+    [Global.node, Global.layerWith({ config: "/global" })],
+    [
+      Config.node,
+      Layer.succeed(
+        Config.Service,
+        Config.Service.of({
+          entries: () =>
+            Effect.sync(() => [new Config.Document({ type: "document", info: new Config.Info({ aioven: { ...styleSetting } }) })]),
+        }),
+      ),
+    ],
   ]),
 )
 const instructionFS = Layer.effect(
@@ -72,6 +91,8 @@ describe("SystemContextBuiltIns", () => {
           "</env>",
           "",
           `Today's date: ${localDate(timestamp)}`,
+          "",
+          AIOvenDefaults.style("ultra"),
         ].join("\n"),
       )
     }),
@@ -121,9 +142,26 @@ describe("SystemContextBuiltIns", () => {
           "",
           `Today's date: ${localDate(timestamp)}`,
           "",
+          AIOvenDefaults.style("ultra"),
+          "",
           `Instructions from: ${instructionFile}\nBe precise.`,
         ].join("\n"),
       )
+    }),
+  )
+
+  itWithStyle.effect("applies the configured caveman level and announces a mid-session switch", () =>
+    Effect.gen(function* () {
+      const context = yield* SystemContextRegistry.Service
+      styleSetting.terse = "full"
+      const initialized = yield* SystemContext.initialize(yield* context.load())
+      expect(initialized.baseline).toContain("# Style: caveman\n")
+      expect(initialized.baseline).not.toContain("caveman ultra")
+
+      styleSetting.terse = "off"
+      const refreshed = yield* SystemContext.reconcile(yield* context.load(), initialized.snapshot)
+      expect(refreshed).toMatchObject({ _tag: "Updated", text: expect.stringContaining("# Style: normal") })
+      styleSetting.terse = undefined
     }),
   )
 })

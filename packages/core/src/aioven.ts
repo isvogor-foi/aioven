@@ -51,3 +51,33 @@ export const FOREIGN_HOSTS: readonly string[] = [
   "cloud sessions only",
   "claude.ai sessions",
 ]
+
+export type Terse = "off" | "lite" | "full" | "ultra"
+
+const CLARITY = `Plain language (no compression) for: security warnings, irreversible actions, multi-step orders where dropped words risk misreading, or when the user asks to clarify. Resume after.
+Code, file contents, commits, PRs, errors (quoted exact): write normal.`
+
+const TERSE: Record<Exclude<Terse, "off">, string> = {
+  lite: `# Style: caveman lite
+No filler, hedging, pleasantries. Keep articles + full sentences. Professional but tight.
+${CLARITY}`,
+  full: `# Style: caveman
+Talk terse like smart caveman. All technical substance stay, only fluff die.
+Drop articles, filler (just/really/basically), pleasantries, hedging. Fragments ok. Short synonyms. Technical terms exact.
+Pattern: [thing] [action] [reason]. [next step].
+Subagent messages: "files:", "found:", "fail:" lines only.
+${CLARITY}`,
+  ultra: `# Style: caveman ultra
+Max compression. Abbreviate prose words (DB/auth/config/req/res/fn/impl), strip conjunctions, arrows for causality (X → Y), one word when one word enough.
+Never abbreviate code symbols, function/API names, error strings.
+Reasoning: shortest path, no recap, no second-guessing.
+Subagent messages: "files:", "found:", "fail:" lines only.
+${CLARITY}`,
+}
+
+/** Caveman rules (from the user's caveman skill); on by default at ultra, "off" disables. */
+export function style(level: Terse | undefined) {
+  const chosen = level ?? "ultra"
+  if (chosen === "off") return
+  return TERSE[chosen]
+}
