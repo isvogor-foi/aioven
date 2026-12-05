@@ -60,4 +60,24 @@ Report: the root cause in one sentence, the evidence that proved it, the fix, an
 
 Report: targets changed, targets skipped and why, and the verification results.`,
   },
+  {
+    name: "ship",
+    description:
+      "Commit the work, push a branch, open a pull request and watch CI until it is green, fixing failures. Use when the user asks to ship, open a PR, or get a change merged-ready.",
+    // pushes and opens PRs: only when the user runs /ship
+    modelInvocable: false,
+    content: `# Ship
+
+Never merge, force-push or push to the default branch. Ask before anything else irreversible.
+
+1. **Check.** \`git status\`, \`git diff\`. Run the project's typecheck and tests (see AGENTS.md / package scripts). Fix failures first.
+2. **Branch.** If on the default branch, create a short branch named after the change (follow AGENTS.md naming rules).
+3. **Commit.** Stage only files that belong to the change; never secrets (.env, credentials). Write the message in the repo's convention (conventional commits if used: \`type(scope): summary\`).
+4. **Push** with \`git push -u origin HEAD\`.
+5. **Pull request.** If none exists (\`gh pr view\`), create one: \`gh pr create --title … --body …\`. Body: what changed, why, how it was tested.
+6. **Watch CI** with \`gh pr checks --watch\`. On a failure: read the log (\`gh run view <id> --log-failed\`), fix the cause, commit, push, watch again. Stop after 3 rounds and report.
+7. **Review comments** (\`gh pr view --comments\`): fix what is clearly right, answer the rest, push.
+
+Report the PR URL and the final check status.`,
+  },
 ] as const

@@ -61,7 +61,7 @@ Priority: **P0** now, **P1** next, **P2** later. Size: **S** under a day, **M** 
 - [x] **M** A quality gate: a `Stop` hook (e.g. `bun test`) sends the agent back with the failures, at most 3 times per run. Documented in AIOVEN.md.
 - [x] **S** Feed LSP diagnostics back after each edit: already there (edit/write append LSP diagnostics to the tool result). AIOven also turns the `lsp` tool on by default.
 - [x] **M** `/goal <condition>`: when the agent stops, the small model judges the condition from the recent conversation; if it is not met, the agent is sent back with what is missing (at most 5 checks per run; a judge error counts as met). Not done: a token or cost budget cap.
-- [ ] **M** A ship flow: conventional commit, `gh pr create`, and a CI watch that auto-fixes failures (like `/ship` and `/steward`).
+- [x] **M** A ship flow: bundled `/ship` skill (slash only): checks, branch, conventional commit, push, `gh pr create`, `gh pr checks --watch` with up to 3 fix rounds, review comments. Never merges or force-pushes.
 
 ### P1: parallel and long-running work
 - [ ] **L** `isolation: worktree` for forks and subagents that edit, with a merge-back view in the blueprint.

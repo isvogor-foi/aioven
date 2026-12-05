@@ -146,7 +146,7 @@ Removed:
 - `rtl-aware-development` (repo) and the built-in `customize-opencode`.
 - `morning` and `import-memory` are excluded. They are synced from Claude.ai, so they are skipped rather than deleted.
 
-Bundled skills: `code-review` (severity-ranked findings), `debug` (reproduce, hypothesise, test, fix with a regression test) and `batch` (fan a repetitive change out to parallel subagents, then verify once). A skill file of your own with the same name replaces the bundled one.
+Bundled skills: `code-review` (severity-ranked findings), `debug` (reproduce, hypothesise, test, fix with a regression test) `batch` (fan a repetitive change out to parallel subagents, then verify once) and `/ship` (slash only: commit, push, open a PR with `gh`, and watch CI, fixing failures up to 3 times; it never merges). A skill file of your own with the same name replaces the bundled one.
 
 Skill descriptions in the system prompt share a budget of 8,000 characters (`skills.listingBudget`; `0` turns the cap off). Long descriptions are cut, but every skill stays listed.
 
