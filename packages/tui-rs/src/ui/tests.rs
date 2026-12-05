@@ -312,3 +312,13 @@ async fn bell_rings_when_the_root_session_finishes_but_not_when_already_idle() {
     a.on_event(status("idle"));
     assert!(a.bell);
 }
+
+#[test]
+fn token_panel_shows_dollars_when_the_provider_prices_the_model() {
+    let mut a = app(Some(session("ses_1")));
+    let ev = crate::types::Event::parse(r#"{"type":"message.updated","properties":{"sessionID":"ses_1","info":{"id":"m1","sessionID":"ses_1","role":"assistant","time":{"created":1},"agent":"bake","cost":0.4213,"tokens":{"input":1000,"output":200,"reasoning":0,"cache":{"read":0,"write":0}}}}}"#).expect("parses");
+    crate::store::apply(&mut a.store, ev);
+    let s = screen(&mut a, 160, 30);
+    assert!(s.contains("· $0.42"), "{s}");
+    assert_eq!(crate::derive::dollars(0.0031), "$0.0031");
+}

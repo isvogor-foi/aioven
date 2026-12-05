@@ -34,7 +34,9 @@ pub fn render(f: &mut Frame, area: Rect, app: &App) {
     }
     tok.push(Line::default());
     let cache = derive::cache_hit(&total).map(|c| format!(" · cache {c}%")).unwrap_or_default();
-    tok.push(Line::from(Span::styled(format!("Σ {}{cache}", derive::tokens(total.total())), Style::default().fg(Theme::c().text).add_modifier(Modifier::BOLD))));
+    let spent: f64 = ids.iter().map(|id| derive::cost(&app.store, id)).sum();
+    let spent = if spent > 0.0 { format!(" · {}", derive::dollars(spent)) } else { String::new() };
+    tok.push(Line::from(Span::styled(format!("Σ {}{spent}{cache}", derive::tokens(total.total())), Style::default().fg(Theme::c().text).add_modifier(Modifier::BOLD))));
     tok.push(Line::from(Span::styled(
         format!("in {} · out {}", derive::tokens(total.input + total.cache_read + total.cache_write), derive::tokens(total.output)),
         Theme::muted(),

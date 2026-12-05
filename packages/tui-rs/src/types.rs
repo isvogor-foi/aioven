@@ -107,6 +107,9 @@ pub struct AssistantMessage {
     pub provider_id: String,
     #[serde(default)]
     pub tokens: Tokens,
+    /// dollars, as priced by the server (0 for subscriptions and free models)
+    #[serde(default)]
+    pub cost: f64,
     #[serde(default)]
     pub finish: Option<String>,
 }

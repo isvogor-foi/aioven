@@ -79,7 +79,7 @@ Priority: **P0** now, **P1** next, **P2** later. Size: **S** under a day, **M** 
   - more presets (GitHub, Context7, Postgres);
   - a persistent enable toggle.
 - [x] **S** A per-skill enable toggle on the skills page (Enter; writes the global `skills.exclude`, Off section turns them back on).
-- [ ] **S** Cost in dollars per session, skill and tier. Token budgets per agent are already shown and coloured (R11); dollars only appear on the usage page.
+- [x] **S** Dollars for the session (main agent plus its subagents) on the TOKENS BURNED Σ line, when the provider prices the model. Not done: per skill and per tier.
 - [x] **S** Terminal bell when the agent finishes or needs input (`AIOVEN_BELL=0` turns it off). Not done: OS desktop notifications.
 - [ ] **S** A configurable status line.
 - [ ] **S** Paste images, and @-mention folders and URLs.

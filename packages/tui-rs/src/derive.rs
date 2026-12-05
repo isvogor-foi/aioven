@@ -312,6 +312,16 @@ pub fn wait_of(store: &Store, session: &str) -> Wait {
     }
 }
 
+/// Dollars spent by the loaded messages of a session.
+pub fn cost(store: &Store, session: &str) -> f64 {
+    store.messages(session).iter().filter_map(Message::assistant).map(|a| a.cost).sum()
+}
+
+/// `$0.42`, or `$0.0031` below a cent.
+pub fn dollars(v: f64) -> String {
+    if v < 0.01 { format!("${v:.4}") } else { format!("${v:.2}") }
+}
+
 pub fn usage(store: &Store, session: &str) -> Usage {
     let sum = store.messages(session).iter().filter_map(Message::assistant).fold(Usage::default(), |acc, a| {
         acc.add(Usage {
