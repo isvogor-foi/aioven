@@ -1,15 +1,15 @@
 export * as SkillFork from "./fork"
 
-import { Context, Effect, Schema } from "effect"
-import { Node } from "../effect/app-node"
-import { LayerNode } from "../effect/layer-node"
-import type { PermissionV2 } from "../permission"
+import { Context, Effect, Layer, Schema, Scope } from "effect"
+import { makeGlobalNode } from "../effect/app-node"
+import type { SkillScope } from "./scope"
 import type { SessionSchema } from "../session/schema"
 import type { SkillV2 } from "../skill"
 
 /**
- * Runs a prepared `context: fork` skill in a child Session. A port, like SessionExecution: Location-scoped
- * callers reach it at call time, and the app binds the local implementation (`SkillForkLocal`).
+ * Runs a prepared `context: fork` skill in a child Session. A late-bound port: Location-scoped callers
+ * depend on this global node (no SessionV2 type cycle), and the app's `SkillForkLocal` registers the
+ * implementation when it builds. Without it, forks fail with a clear error.
  */
 export class ForkError extends Schema.TaggedErrorClass<ForkError>()("SkillFork.ForkError", {
   skill: Schema.String,
@@ -29,11 +29,36 @@ export interface Interface {
     readonly skill: SkillV2.Info
     /** the prepared skill body, sent as the child's only prompt (no parent history) */
     readonly text: string
-    readonly rules: PermissionV2.Ruleset
+    readonly rules: SkillScope.Grant
     readonly agent?: string
   }) => Effect.Effect<Forked, ForkError>
 }
 
-export class Service extends Context.Service<Service, Interface>()("@opencode/v2/SkillFork") {}
+export interface Registry extends Interface {
+  /** install the runtime for as long as the caller's scope lives */
+  readonly register: (runtime: Interface) => Effect.Effect<void, never, Scope.Scope>
+}
 
-export const node = LayerNode.unbound(Service, Node.tags.values.global)
+export class Service extends Context.Service<Service, Registry>()("@opencode/v2/SkillFork") {}
+
+const layer = Layer.sync(Service, () => {
+  const installed: { runtime?: Interface } = {}
+  return Service.of({
+    run: (input) =>
+      installed.runtime
+        ? installed.runtime.run(input)
+        : Effect.fail(new ForkError({ skill: input.skill.name, message: "forked skills need the V2 session runtime" })),
+    register: (runtime) =>
+      Effect.acquireRelease(
+        Effect.sync(() => {
+          installed.runtime = runtime
+        }),
+        () =>
+          Effect.sync(() => {
+            if (installed.runtime === runtime) installed.runtime = undefined
+          }),
+      ),
+  })
+})
+
+export const node = makeGlobalNode({ service: Service, layer, deps: [] })

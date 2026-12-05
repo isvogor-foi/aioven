@@ -1,7 +1,7 @@
 export * as SkillInvoker from "./invoker"
 
 import path from "path"
-import { Context, Duration, Effect, Layer, Option, Schema } from "effect"
+import { Context, Duration, Effect, Layer, Schema } from "effect"
 import { ChildProcess } from "effect/unstable/process"
 import { AgentV2 } from "../agent"
 import { Config } from "../config"
@@ -26,7 +26,7 @@ export class CommandError extends Schema.TaggedErrorClass<CommandError>()("Skill
 export type Prepared = {
   /** skill body with arguments substituted and command output injected */
   readonly text: string
-  readonly rules: PermissionV2.Ruleset
+  readonly rules: SkillScope.Grant
 }
 
 export interface Interface {
@@ -66,6 +66,7 @@ const layer = Layer.effect(
     const config = yield* Config.Service
     const appProcess = yield* AppProcess.Service
     const scope = yield* SkillScope.Service
+    const forks = yield* SkillFork.Service
 
     const prepare = Effect.fn("SkillInvoker.prepare")(function* (input: Parameters<Interface["prepare"]>[0]) {
       const variables = {
@@ -82,9 +83,15 @@ const layer = Layer.effect(
       const commands = SkillInvocation.commands(body)
       if (commands.length === 0) return { text: body, rules }
 
-      // Injected commands never prompt: each must already be allowed by the agent or the skill's allowed-tools.
-      const granted = (yield* agents.resolve(input.agent))?.permissions ?? []
-      const blocked = commands.find((command) => PermissionV2.evaluate("bash", command, granted, rules).effect !== "allow")
+      // Injected commands never prompt: each must already be allowed by the agent or the skill's allowed-tools,
+      // and a deny from the agent or the skill's disallowed-tools always wins.
+      const agentRules = (yield* agents.resolve(input.agent))?.permissions ?? []
+      const blocked = commands.find(
+        (command) =>
+          PermissionV2.evaluate("bash", command, agentRules).effect === "deny" ||
+          PermissionV2.evaluate("bash", command, rules.restrict).effect === "deny" ||
+          PermissionV2.evaluate("bash", command, agentRules, rules.allow).effect !== "allow",
+      )
       if (blocked !== undefined)
         return yield* new CommandError({
           skill: input.skill.name,
@@ -121,11 +128,7 @@ const layer = Layer.effect(
 
     const fork = Effect.fn("SkillInvoker.fork")(function* (input: Parameters<Interface["fork"]>[0]) {
       const prepared = yield* prepare(input)
-      // resolved per call: the port is bound by the app, not by every Location graph
-      const runner = Option.getOrUndefined(yield* Effect.serviceOption(SkillFork.Service))
-      if (!runner)
-        return yield* new SkillFork.ForkError({ skill: input.skill.name, message: "forked skills need the V2 session runtime" })
-      return yield* runner.run({
+      return yield* forks.run({
         parentID: input.sessionID,
         skill: input.skill,
         text: prepared.text,
@@ -155,5 +158,6 @@ export const node = makeLocationNode({
     Config.node,
     AppProcess.node,
     SkillScope.node,
+    SkillFork.node,
   ],
 })

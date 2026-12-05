@@ -15,6 +15,7 @@ import { AbsolutePath } from "@opencode-ai/core/schema"
 import { SessionV2 } from "@opencode-ai/core/session"
 import { SessionTable } from "@opencode-ai/core/session/sql"
 import { SessionStore } from "@opencode-ai/core/session/store"
+import { SkillScope } from "@opencode-ai/core/skill/scope"
 import { eq } from "drizzle-orm"
 import { location } from "./fixture/location"
 import { testEffect } from "./lib/effect"
@@ -32,6 +33,7 @@ const it = testEffect(
       PermissionSaved.node,
       AgentV2.node,
       PermissionV2.node,
+      SkillScope.node,
     ]),
     [[Location.node, current]],
   ),
@@ -115,6 +117,35 @@ describe("PermissionV2", () => {
       yield* setRules([])
       expect(yield* service.ask(assertion())).toEqual({ id: PermissionV2.ID.create("per_test"), effect: "ask" })
       expect(yield* service.get(PermissionV2.ID.create("per_test"))).toBeDefined()
+    }),
+  )
+
+  it.effect("skill grants lift an ask but never override a deny", () =>
+    Effect.gen(function* () {
+      yield* setup([
+        { action: "edit", resource: "*", effect: "deny" },
+        { action: "bash", resource: "*", effect: "allow" },
+      ])
+      const service = yield* PermissionV2.Service
+      const scope = yield* SkillScope.Service
+      const sessionID = SessionV2.ID.make("ses_test")
+      yield* scope.grant(sessionID, {
+        allow: [
+          { action: "edit", resource: "*", effect: "allow" },
+          { action: "read", resource: "*", effect: "allow" },
+        ],
+        restrict: [{ action: "bash", resource: "*", effect: "deny" }],
+      })
+      // read was "ask" for the agent: the skill's allow lifts it
+      expect(yield* service.ask(assertion())).toMatchObject({ effect: "allow" })
+      // edit is denied by the agent (e.g. plan mode): allowed-tools cannot re-enable it
+      expect(yield* service.ask(assertion({ action: "edit", resources: ["src/index.ts"] }))).toMatchObject({
+        effect: "deny",
+      })
+      // the skill's disallowed-tools denies bash even though the agent allows it
+      expect(yield* service.ask(assertion({ action: "bash", resources: ["ls"] }))).toMatchObject({ effect: "deny" })
+      yield* scope.clear(sessionID)
+      expect(yield* service.ask(assertion({ action: "bash", resources: ["ls"] }))).toMatchObject({ effect: "allow" })
     }),
   )
 

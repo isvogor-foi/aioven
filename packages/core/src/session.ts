@@ -412,6 +412,8 @@ const layer = Layer.effect(
       }),
       skill: Effect.fn("V2Session.skill")(function* (input) {
         const session = yield* result.get(input.sessionID)
+        // an exact retry is already admitted: never rerun `!` commands or a fork's provider work
+        if (input.id && (yield* SessionInput.find(db, input.id))?.sessionID === input.sessionID) return
         // dynamic: the invoker reaches PermissionV2, which imports this module
         const { SkillInvoker } = yield* Effect.promise(() => import("./skill/invoker"))
         const text = yield* Effect.gen(function* () {

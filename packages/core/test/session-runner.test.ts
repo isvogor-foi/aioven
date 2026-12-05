@@ -55,6 +55,7 @@ import { SkillV2 } from "@opencode-ai/core/skill"
 import { SkillFork } from "@opencode-ai/core/skill/fork"
 import { SkillForkLocal } from "@opencode-ai/core/skill/fork-local"
 import { SkillScope } from "@opencode-ai/core/skill/scope"
+import { SkillTool } from "@opencode-ai/core/tool/skill"
 import { ReferenceGuidance } from "@opencode-ai/core/reference/guidance"
 import { ModelV2 } from "@opencode-ai/core/model"
 import { Location } from "@opencode-ai/core/location"
@@ -117,7 +118,7 @@ const executions: string[] = []
 const permission = Layer.succeed(
   PermissionV2.Service,
   PermissionV2.Service.of({
-    assert: () => Effect.die("unused"),
+    assert: () => Effect.void,
     ask: () => Effect.die("unused"),
     reply: () => Effect.die("unused"),
     get: () => Effect.die("unused"),
@@ -229,7 +230,18 @@ const config = Layer.succeed(
       ]),
   }),
 )
-const runnerLayer = AppNodeBuilder.build(SessionRunnerLLM.node, [
+let testSkills: SkillV2.Info[] = []
+const skills = Layer.succeed(
+  SkillV2.Service,
+  SkillV2.Service.of({
+    transform: () => Effect.die("unused"),
+    reload: () => Effect.die("unused"),
+    sources: () => Effect.succeed([]),
+    list: () => Effect.sync(() => testSkills),
+  }),
+)
+const runnerLayer = AppNodeBuilder.build(LayerNode.group([SessionRunnerLLM.node, SkillTool.node]), [
+  [SkillV2.node, skills],
   [Snapshot.node, Snapshot.noopLayer],
   [LayerNodePlatform.llmClient, client],
   [SessionRunnerModel.node, models],
@@ -278,6 +290,7 @@ const it = testEffect(
       SessionExecution.node,
       SessionV2.node,
       SkillScope.node,
+      SkillFork.node,
       SkillForkLocal.node,
     ]),
     [
@@ -583,25 +596,70 @@ describe("SessionRunnerLLM", () => {
         parentID: sessionID,
         skill: review,
         text: "Review the diff",
-        rules: [{ action: "read", resource: "*", effect: "allow" }],
+        rules: { allow: [{ action: "read", resource: "*", effect: "allow" }], restrict: [] },
       })
       expect(forked.text).toBe("3 issues found")
       expect((yield* store.get(forked.sessionID))?.parentID).toBe(sessionID)
       const sent = userTexts(requests.at(-1)!).join("\n")
       expect(sent).toContain("Review the diff")
       expect(sent).not.toContain("parent secret")
-      expect(yield* scope.rules(forked.sessionID)).toEqual([])
+      expect(yield* scope.get(forked.sessionID)).toEqual(SkillScope.empty)
 
       // one level of nesting is allowed, a second is refused before any provider work
-      const nested = yield* forks.run({ parentID: forked.sessionID, skill: review, text: "Nested", rules: [] })
+      const nested = yield* forks.run({ parentID: forked.sessionID, skill: review, text: "Nested", rules: SkillScope.empty })
       expect(nested.text).toBe("nested")
       const calls = requests.length
       const refused = yield* forks
-        .run({ parentID: nested.sessionID, skill: review, text: "Too deep", rules: [] })
+        .run({ parentID: nested.sessionID, skill: review, text: "Too deep", rules: SkillScope.empty })
         .pipe(Effect.flip)
       expect(refused.message).toBe("forks may not nest deeper")
       expect(requests.length).toBe(calls)
       // module-level fixtures are shared with later tests
+      responses = undefined
+      requests.length = 0
+    }),
+  )
+
+  it.effect("lets the model run a forked skill through the skill tool inside a real drain", () =>
+    Effect.gen(function* () {
+      yield* setup
+      const session = yield* SessionV2.Service
+      testSkills = [
+        SkillV2.Info.make({
+          name: "review",
+          description: "Review the diff",
+          location: AbsolutePath.make("/skills/review.md"),
+          content: "Review $0 and report issues.",
+          context: "fork",
+        }),
+      ]
+      yield* session.prompt({ sessionID, prompt: Prompt.make({ text: "Please review" }), resume: false })
+      responses = [
+        // parent: call the skill tool
+        [
+          LLMEvent.stepStart({ index: 0 }),
+          LLMEvent.toolCall({ id: "call-skill", name: "skill", input: { name: "review", args: "src/app.ts" } }),
+          LLMEvent.stepFinish({ index: 0, reason: "tool-calls" }),
+          LLMEvent.finish({ reason: "tool-calls" }),
+        ],
+        // child: the fork's answer
+        fragmentFixture("text", "text-child", ["No issues in src/app.ts"]).completeEvents,
+        // parent: final answer after the tool result
+        fragmentFixture("text", "text-parent", ["Review done"]).completeEvents,
+      ]
+
+      yield* session.resume(sessionID)
+
+      expect(userTexts(requests[1]!).join("\n")).toContain("Review src/app.ts and report issues.")
+      expect(userTexts(requests[1]!).join("\n")).not.toContain("Please review")
+      const parent = yield* session.context(sessionID)
+      const tool = parent.flatMap((message) => (message.type === "assistant" ? message.content : [])).find(
+        (part) => part.type === "tool",
+      )
+      expect(tool).toMatchObject({ type: "tool", state: { status: "completed" } })
+      expect(JSON.stringify(tool)).toContain("<skill_result name=\\\"review\\\"")
+      expect(JSON.stringify(tool)).toContain("No issues in src/app.ts")
+      testSkills = []
       responses = undefined
       requests.length = 0
     }),
@@ -698,7 +756,7 @@ describe("SessionRunnerLLM", () => {
 
       expect(requests).toHaveLength(1)
       expect(requests[0]?.model).toBe(model)
-      expect(requests[0]?.tools.map((tool) => tool.name)).toEqual(["echo", "defect"])
+      expect(requests[0]?.tools.map((tool) => tool.name)).toEqual(["echo", "defect", "skill"])
       expect(requests[0]?.messages.map((message) => ({ role: message.role, content: message.content }))).toEqual([
         { role: "user", content: [{ type: "text", text: "First" }] },
         { role: "user", content: [{ type: "text", text: "Second" }] },
@@ -1483,7 +1541,7 @@ describe("SessionRunnerLLM", () => {
       yield* session.resume(sessionID)
 
       expect(requests).toHaveLength(1)
-      expect(requests[0]?.tools.map((tool) => tool.name)).toEqual(["echo", "defect"])
+      expect(requests[0]?.tools.map((tool) => tool.name)).toEqual(["echo", "defect", "skill"])
       expect(yield* session.context(sessionID)).toMatchObject([
         { type: "user", text: "Use tools" },
         {

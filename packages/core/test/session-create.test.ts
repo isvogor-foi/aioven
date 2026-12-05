@@ -363,6 +363,9 @@ describe("SessionV2.create", () => {
         const admitted = yield* SessionInput.find((yield* Database.Service).db, id)
         expect(admitted?.prompt.text).toContain("Say hello to Ada.")
         expect(admitted?.prompt.text).toContain('<skill_content name="greet">')
+        // an exact retry is a no-op, even with different arguments
+        yield* session.skill({ id, sessionID: created.id, skill: "greet", arguments: "Bob", resume: false })
+        expect((yield* SessionInput.find((yield* Database.Service).db, id))?.prompt.text).toContain("Say hello to Ada.")
       }).pipe(Effect.provide(LocationServiceMap.Service.get(created.location)))
     }),
   )

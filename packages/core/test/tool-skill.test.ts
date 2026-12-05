@@ -168,7 +168,8 @@ describe("SkillTool", () => {
             })
             const blocked = SkillV2.Info.make({ ...review, name: "blocked", allowedTools: [] })
             const slashOnly = SkillV2.Info.make({ ...review, name: "deploy", modelInvocable: false })
-            current = [review, blocked, slashOnly]
+            const selfDenied = SkillV2.Info.make({ ...review, name: "self-denied", disallowedTools: ["Bash"] })
+            current = [review, blocked, slashOnly, selfDenied]
             const loaded = yield* executeTool(registry, {
               sessionID,
               ...toolIdentity,
@@ -176,11 +177,13 @@ describe("SkillTool", () => {
             })
             expect(loaded.type).toBe("text")
             expect(String(loaded.value)).toContain("Review src/app.ts against HEAD.\nBranch: main")
-            expect(yield* (yield* SkillScope.Service).rules(sessionID)).toEqual([
-              { action: "bash", resource: "echo *", effect: "allow" },
-              { action: "read", resource: "*", effect: "allow" },
-              { action: "edit", resource: "*", effect: "deny" },
-            ])
+            expect(yield* (yield* SkillScope.Service).get(sessionID)).toEqual({
+              allow: [
+                { action: "bash", resource: "echo *", effect: "allow" },
+                { action: "read", resource: "*", effect: "allow" },
+              ],
+              restrict: [{ action: "edit", resource: "*", effect: "deny" }],
+            })
             expect(
               yield* executeTool(registry, {
                 sessionID,
@@ -198,6 +201,27 @@ describe("SkillTool", () => {
                 call: { type: "tool-call", id: "call-deploy", name: "skill", input: { name: "deploy" } },
               }),
             ).toEqual({ type: "error", value: "Unable to load skill deploy" })
+            // a deny always wins over allowed-tools, here the skill's own disallowed-tools
+            expect(
+              yield* executeTool(registry, {
+                sessionID,
+                ...toolIdentity,
+                call: { type: "tool-call", id: "call-self-denied", name: "skill", input: { name: "self-denied" } },
+              }),
+            ).toMatchObject({ type: "error", value: expect.stringContaining("command `echo main` not pre-approved") })
+            // and so does the agent's deny: allowed-tools cannot lift it
+            yield* (yield* AgentV2.Service).transform((editor) =>
+              editor.update(toolIdentity.agent, (agent) => {
+                agent.permissions = [{ action: "bash", resource: "echo *", effect: "deny" }]
+              }),
+            )
+            expect(
+              yield* executeTool(registry, {
+                sessionID,
+                ...toolIdentity,
+                call: { type: "tool-call", id: "call-agent-denied", name: "skill", input: { name: "review" } },
+              }),
+            ).toMatchObject({ type: "error", value: expect.stringContaining("command `echo main` not pre-approved") })
           }).pipe(Effect.provide(skillToolLayer))
         }),
       ),

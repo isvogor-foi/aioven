@@ -202,11 +202,11 @@ const layer = Layer.effect(
       const entries = yield* SessionHistory.entriesForRunner(db, session.id, system.baselineSeq)
       const context = entries.map((entry) => entry.message)
       const isLastStep = agent.info?.steps !== undefined && currentStep >= agent.info.steps
-      // inline skills may hide tools (disallowed-tools) until the drain ends
-      const granted = skillScope ? yield* skillScope.rules(session.id) : []
+      // skill restrictions (disallowed-tools) may hide tools until the drain ends; skill allows never re-enable one
+      const restrict = skillScope ? (yield* skillScope.get(session.id)).restrict : []
       const toolMaterialization = isLastStep
         ? undefined
-        : yield* tools.materialize([...(agent.info?.permissions ?? []), ...granted])
+        : yield* tools.materialize([...(agent.info?.permissions ?? []), ...restrict])
       const promptCacheKey = /^ses_[0-9a-f]{64}$/.test(session.id) ? session.id.slice(4) : session.id
       const request = LLM.request({
         model,

@@ -15,9 +15,9 @@ import { SkillScope } from "./scope"
 // oven → forked skill → a skill that fork listed in `skills:`; nothing deeper
 const MAX_FORK_DEPTH = 2
 
-const layer = Layer.effect(
-  SkillFork.Service,
+const layer = Layer.effectDiscard(
   Effect.gen(function* () {
+    const registry = yield* SkillFork.Service
     const sessions = yield* SessionV2.Service
     const store = yield* SessionStore.Service
     const execution = yield* SessionExecution.Service
@@ -28,7 +28,7 @@ const layer = Layer.effect(
       return parentID ? 1 + (yield* depth(parentID)) : 0
     })
 
-    return SkillFork.Service.of({
+    yield* registry.register({
       run: Effect.fn("SkillFork.run")(function* (input) {
         const failure = (message: string) => new SkillFork.ForkError({ skill: input.skill.name, message })
         const parent = yield* store.get(input.parentID)
@@ -42,12 +42,15 @@ const layer = Layer.effect(
           agent: agent ? AgentV2.ID.make(agent) : undefined,
           model: model ? { id: model.modelID, providerID: model.providerID } : parent.model,
         })
-        // the fork gets its skill's tools and may load only the skills it lists
-        yield* scope.grant(child.id, [
-          ...input.rules,
-          { action: "skill", resource: "*", effect: "deny" },
-          ...(input.skill.skills ?? []).map((name) => ({ action: "skill", resource: name, effect: "allow" as const })),
-        ])
+        // the fork gets its skill's tools and may load only the skills it lists (a restriction: it can only deny)
+        yield* scope.grant(child.id, {
+          allow: input.rules.allow,
+          restrict: [
+            ...input.rules.restrict,
+            { action: "skill", resource: "*", effect: "deny" },
+            ...(input.skill.skills ?? []).map((name) => ({ action: "skill", resource: name, effect: "allow" as const })),
+          ],
+        })
         yield* sessions
           .prompt({
             sessionID: child.id,
@@ -73,7 +76,7 @@ const layer = Layer.effect(
 )
 
 export const node = makeGlobalNode({
-  service: SkillFork.Service,
+  name: "skill/fork-local",
   layer,
-  deps: [SessionV2.node, SessionStore.node, SessionExecution.node, SkillScope.node],
+  deps: [SkillFork.node, SessionV2.node, SessionStore.node, SessionExecution.node, SkillScope.node],
 })

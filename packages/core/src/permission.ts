@@ -144,13 +144,18 @@ const layer = Layer.effect(
       const session = yield* sessions.get(sessionID)
       if (!session) return yield* new SessionV2.NotFoundError({ sessionID })
       const agent = yield* agents.resolve(agentID ?? session.agent)
-      const granted = skillScope ? yield* skillScope.rules(sessionID) : []
-      // rules from active inline skills layer over the agent's
-      return [...(agent?.permissions ?? missingAgentPermissions), ...granted]
+      return agent?.permissions ?? missingAgentPermissions
     })
 
-    function denied(input: AssertInput, rules: Permission.Ruleset) {
-      return input.resources.some((resource) => evaluate(input.action, resource, rules).effect === "deny")
+    // skill grants: restrictions can only deny, allows only lift an "ask" (see SkillScope)
+    const grants = (sessionID: SessionV2.ID) => (skillScope ? skillScope.get(sessionID) : EffectRuntime.succeed(SkillScope.empty))
+
+    function denied(input: AssertInput, rules: Permission.Ruleset, grant: SkillScope.Grant = SkillScope.empty) {
+      return input.resources.some(
+        (resource) =>
+          evaluate(input.action, resource, rules).effect === "deny" ||
+          evaluate(input.action, resource, grant.restrict).effect === "deny",
+      )
     }
 
     function relevant(input: AssertInput, rules: Permission.Ruleset) {
@@ -159,8 +164,9 @@ const layer = Layer.effect(
 
     const evaluateInput = EffectRuntime.fnUntraced(function* (input: AssertInput) {
       const rules = yield* configured(input.sessionID, input.agent)
-      if (denied(input, rules)) return { effect: "deny" as const, rules }
-      const all = [...rules, ...(yield* savedRules())]
+      const grant = yield* grants(input.sessionID)
+      if (denied(input, rules, grant)) return { effect: "deny" as const, rules }
+      const all = [...rules, ...(yield* savedRules()), ...grant.allow]
       const effects = input.resources.map((resource) => evaluate(input.action, resource, all).effect)
       const effect: Permission.Effect = effects.includes("deny") ? "deny" : effects.includes("ask") ? "ask" : "allow"
       return { effect, rules: all }
@@ -270,8 +276,9 @@ const layer = Layer.effect(
               EffectRuntime.catchTag("Session.NotFoundError", () => EffectRuntime.succeed(undefined)),
             )
             if (!rules) continue
-            if (denied(input, rules)) continue
-            const effective = [...rules, ...rememberedRules]
+            const grant = yield* grants(item.request.sessionID)
+            if (denied(input, rules, grant)) continue
+            const effective = [...rules, ...rememberedRules, ...grant.allow]
             if (
               !item.request.resources.every(
                 (resource) => evaluate(item.request.action, resource, effective).effect === "allow",

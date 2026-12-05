@@ -88,7 +88,7 @@ const ACTIONS: Record<string, string> = {
 
 /**
  * `allowed-tools` as allow rules and `disallowed-tools` as whole-tool deny rules (a specifier on a
- * disallowed tool still removes the whole tool, as in CC). Deny rules come last so they win.
+ * disallowed tool still removes the whole tool, as in CC), shaped as a SkillScope grant.
  */
 export function rules(skill: Pick<Skill.Info, "allowedTools" | "disallowedTools">, variables: Record<string, string>) {
   const parse = (entry: string) => {
@@ -105,7 +105,7 @@ export function rules(skill: Pick<Skill.Info, "allowedTools" | "disallowedTools"
     const rule = parse(entry)
     return rule ? [{ action: rule.action, resource: "*", effect: "deny" as const }] : []
   })
-  return [...allow, ...deny] satisfies PermissionV2.Ruleset
+  return { allow, restrict: deny } satisfies { allow: PermissionV2.Ruleset; restrict: PermissionV2.Ruleset }
 }
 
 /** The model-facing text for a loaded skill; `body` is the prepared text, `files` a sample of its supporting files. */

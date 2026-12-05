@@ -29,17 +29,19 @@ describe("SkillInvocation", () => {
     )
   })
 
-  test("maps allowed and disallowed tools to V2 rules, denies last", () => {
+  test("maps allowed tools to allow grants and disallowed tools to restrictions", () => {
     expect(
       SkillInvocation.rules(
         { allowedTools: ['Bash("${CLAUDE_SKILL_DIR}/run.sh" *)', "Write", "mcp__github__*"], disallowedTools: ["Bash(git push *)"] },
         { CLAUDE_SKILL_DIR: "/skills/fix" },
       ),
-    ).toEqual([
-      { action: "bash", resource: "/skills/fix/run.sh *", effect: "allow" },
-      { action: "edit", resource: "*", effect: "allow" },
-      { action: "mcp__github__*", resource: "*", effect: "allow" },
-      { action: "bash", resource: "*", effect: "deny" },
-    ])
+    ).toEqual({
+      allow: [
+        { action: "bash", resource: "/skills/fix/run.sh *", effect: "allow" },
+        { action: "edit", resource: "*", effect: "allow" },
+        { action: "mcp__github__*", resource: "*", effect: "allow" },
+      ],
+      restrict: [{ action: "bash", resource: "*", effect: "deny" }],
+    })
   })
 })
