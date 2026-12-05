@@ -71,7 +71,7 @@ Priority: **P0** now, **P1** next, **P2** later. Size: **S** under a day, **M** 
 - [ ] **M** `/loop` and local scheduled tasks, for babysitting CI or running a nightly review.
 
 ### P2: TUI
-- [ ] **S** The permission dialog shows a diff preview, plus "always for this skill".
+- [x] **S** The permission dialog previews edit diffs (16 lines, coloured). Not done: "always for this skill" (grants already lift asks for a skill's `allowed-tools`).
 - [ ] **M** MCP page:
   - OAuth login from the page;
   - a form to add any server;

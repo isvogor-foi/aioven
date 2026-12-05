@@ -31,6 +31,9 @@ fn keys(k: &[(&str, &str)]) -> Line<'static> {
     Line::from(spans)
 }
 
+/// diff lines shown in the permission dialog before "… N more"
+const DIFF_PREVIEW: usize = 16;
+
 pub fn render(f: &mut Frame, area: Rect, app: &App) {
     if let Some(d) = &app.dialog {
         let text = match d {
@@ -56,6 +59,18 @@ pub fn render(f: &mut Frame, area: Rect, app: &App) {
         ])];
         for pat in p.patterns.iter().take(4) {
             lines.push(Line::from(Span::styled(format!("  {pat}"), Style::default().fg(Theme::c().code))));
+        }
+        // edits: preview the change itself
+        if let Some(diff) = p.metadata.as_ref().and_then(|m| m.get("diff")).and_then(|d| d.as_str()) {
+            let body: Vec<&str> = diff.lines().filter(|l| !l.starts_with("Index:") && !l.starts_with("===") && !l.starts_with("---") && !l.starts_with("+++")).collect();
+            lines.push(Line::default());
+            for l in body.iter().take(DIFF_PREVIEW) {
+                let color = if l.starts_with('+') { Theme::c().green } else if l.starts_with('-') { Theme::c().red } else if l.starts_with("@@") { Theme::c().dim } else { Theme::c().muted };
+                lines.push(Line::from(Span::styled(l.to_string(), Style::default().fg(color))));
+            }
+            if body.len() > DIFF_PREVIEW {
+                lines.push(Line::from(Span::styled(format!("  … {} more lines", body.len() - DIFF_PREVIEW), Theme::muted())));
+            }
         }
         lines.push(Line::default());
         lines.push(keys(&[("y", "once"), ("a", "always"), ("n", "reject")]));

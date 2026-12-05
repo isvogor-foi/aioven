@@ -50,10 +50,22 @@ fn permission_dialog() {
     let mut a = app(Some(session("ses_1")));
     a.store.permissions.insert(
         "ses_1".into(),
-        vec![PermissionRequest { id: "per_1".into(), session_id: "ses_1".into(), permission: "bash".into(), patterns: vec!["rm -rf build".into()] }],
+        vec![PermissionRequest { id: "per_1".into(), session_id: "ses_1".into(), permission: "bash".into(), patterns: vec!["rm -rf build".into()], metadata: None }],
     );
     let s = screen(&mut a, 120, 30);
     assert!(s.contains("PERMISSION") && s.contains("wants permission: bash") && s.contains("rm -rf build"), "{s}");
+}
+
+#[test]
+fn permission_dialog_previews_an_edit_diff() {
+    let mut a = app(Some(session("ses_1")));
+    let diff = "Index: src/oven.rs\n===\n--- src/oven.rs\n+++ src/oven.rs\n@@ -1 +1 @@\n-let heat = 180;\n+let heat = 220;";
+    a.store.permissions.insert(
+        "ses_1".into(),
+        vec![PermissionRequest { id: "per_1".into(), session_id: "ses_1".into(), permission: "edit".into(), patterns: vec!["src/oven.rs".into()], metadata: Some(serde_json::json!({ "diff": diff })) }],
+    );
+    let s = screen(&mut a, 120, 30);
+    assert!(s.contains("-let heat = 180;") && s.contains("+let heat = 220;") && !s.contains("Index:"), "{s}");
 }
 
 #[test]

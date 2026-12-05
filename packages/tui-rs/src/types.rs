@@ -296,6 +296,9 @@ pub struct PermissionRequest {
     pub permission: String,
     #[serde(default)]
     pub patterns: Vec<String>,
+    /// tool details, e.g. `diff` for edits
+    #[serde(default)]
+    pub metadata: Option<Value>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
