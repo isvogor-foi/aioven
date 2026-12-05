@@ -154,12 +154,17 @@ First build: **phases 1–3 together** (schema + registry + filter, inline invok
 |---|---|---|
 | 1. Frontmatter + compatibility filter | `schema/src/skill.ts`, `core/src/skill/frontmatter.ts`; legacy `opencode/src/skill/index.ts`, `command/index.ts` | **both**. This is the part visible in today's TUI: host-only skills are gone from `/` and from the model's list, and a skill now wins a name clash with a command. |
 | 2. Inline invoker | `core/src/skill/invocation.ts` (pure), `skill/invoker.ts`, `skill/scope.ts`; `tool/skill.ts` (`args`), `SessionV2.skill` | V2 |
-| 3. Fork | `core/src/skill/fork.ts` (port) + `skill/fork-local.ts`, bound next to `SessionExecutionLocal` in both servers; `SessionV2.create({ parentID })` | V2 |
+| 3. Fork | `core/src/skill/fork.ts`: a late-bound global registry the invoker depends on. `skill/fork-local.ts` registers the runtime into it and is added to both servers' graphs next to `SessionExecutionLocal`. `SessionV2.create({ parentID })` | V2 |
 
 Behaviour as built:
-- **Arguments.** Skills use CC semantics: `$0` is the first argument, plus `$ARGUMENTS[N]`, named args, `${CLAUDE_SKILL_DIR}`/`${CLAUDE_PROJECT_DIR}`/`${CLAUDE_SESSION_ID}` and `\$`. Merged command files keep OpenCode's 1-based `$1`, so existing commands don't shift.
+- **Arguments (V2 only).** Skills use CC semantics: `$0` is the first argument, plus `$ARGUMENTS[N]`, named args, `${CLAUDE_SKILL_DIR}`/`${CLAUDE_PROJECT_DIR}`/`${CLAUDE_SESSION_ID}` and `\$`. In today's TUI (legacy), `/skill args` still goes through `SessionPrompt.command`, which uses OpenCode's 1-based `$1` (`$0` there misbehaves). Merged command files keep `$1` everywhere.
 - **`!` commands** never prompt. Each one must already be allowed by the agent's rules or the skill's `allowed-tools`; otherwise the invocation aborts with "add Bash(cmd) to allowed-tools". A non-zero exit aborts too (append `|| true`), and the timeout is 2 minutes.
-- **Inline grants** live in `SkillScope`, in memory per Session. They are layered over the agent's rules in `PermissionV2` and in the runner's tool materialization, and cleared when `SessionRunner.run` exits (success, failure or interrupt). There is one known race: a wake that lands exactly as a drain ends starts the next drain without the grant. It fails safe, because a missing allow means the user gets asked.
+- **Inline grants** live in `SkillScope`, in memory per Session, and are **never stronger than the agent**:
+  - `allowed-tools` becomes an *allow* grant that only lifts an agent "ask". An agent deny (e.g. plan mode's read-only rules) always wins, so `allowed-tools: Write` cannot re-enable editing.
+  - `disallowed-tools` (and a fork's `skills:` list) becomes a *restriction* that is evaluated separately and can only deny.
+  - Tool materialization applies restrictions only, so allows never re-show a tool the agent disabled.
+  - Grants clear when `SessionRunner.run` exits (success, failure or interrupt). There is one known race: a wake that lands exactly as a drain ends starts the next drain without the grant. It fails safe, because the user gets asked.
+- **Retries.** `SessionV2.skill` with an already admitted message id is a no-op, so `!` commands and forks never rerun.
 - **Forks** run in a child Session with `parentID` and no parent history, and get the skill's rules. Only the skills listed in `skills:` may be loaded (decision 4). Depth is capped at 2: the oven → a fork → a skill that fork lists. Interrupting the caller interrupts the child. A crash fails the call and is never retried. The answer returns as `<skill_result>`.
 
 Deferred:
