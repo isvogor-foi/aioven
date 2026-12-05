@@ -1,4 +1,5 @@
 import { LayerNode } from "@opencode-ai/core/effect/layer-node"
+import { ConfigMarkdown } from "@opencode-ai/core/config/markdown"
 import { httpClient } from "@opencode-ai/core/effect/app-node-platform"
 import path from "path"
 import { SessionV1 } from "@opencode-ai/core/v1/session"
@@ -102,6 +103,36 @@ const layer: Layer.Layer<
       return new TextDecoder().decode(body)
     })
 
+    /**
+     * Project rules: Markdown files under `.claude/rules` and `.opencode/rules`. A rule with `paths:` globs in its
+     * frontmatter is attached when a matching file is read; a rule without `paths` is always in the system prompt.
+     */
+    const rules = Effect.fn("Instruction.rules")(function* () {
+      if (Flag.OPENCODE_DISABLE_PROJECT_CONFIG) return []
+      const ctx = yield* InstanceState.context
+      const dirs = [".opencode/rules", ...(!flags.disableClaudeCodePrompt ? [".claude/rules"] : [])]
+      // the folder that holds the rules directory is the root their `paths` globs are relative to
+      const bases = [...new Set([ctx.directory, ctx.worktree])].filter((base) => base !== "/")
+      const found = yield* Effect.forEach(
+        bases.flatMap((base) => dirs.map((dir) => ({ base, dir: path.join(base, dir) }))),
+        (entry) =>
+          fs.glob("**/*.md", { cwd: entry.dir, absolute: true, include: "file" }).pipe(
+            Effect.catch(() => Effect.succeed([] as string[])),
+            Effect.map((files) => files.map((filepath) => ({ base: entry.base, filepath: path.resolve(filepath) }))),
+          ),
+      )
+      const unique = [...new Map(found.flat().map((rule) => [rule.filepath, rule])).values()]
+      return yield* Effect.forEach(unique, (rule) =>
+        Effect.gen(function* () {
+          const parsed = ConfigMarkdown.parseOption(yield* read(rule.filepath))
+          const raw = parsed?.data?.paths
+          const paths =
+            typeof raw === "string" ? [raw] : Array.isArray(raw) ? raw.filter((p) => typeof p === "string") : []
+          return { ...rule, paths, content: (parsed?.content ?? "").trim() }
+        }),
+      )
+    })
+
     const clear = Effect.fn("Instruction.clear")(function* (messageID: MessageID) {
       const s = yield* InstanceState.get(state)
       s.claims.delete(messageID)
@@ -131,6 +162,8 @@ const layer: Layer.Layer<
           }
         }
       }
+
+      for (const rule of yield* rules()) if (rule.paths.length === 0) paths.add(rule.filepath)
 
       if (config.instructions) {
         for (const raw of config.instructions) {
@@ -215,6 +248,18 @@ const layer: Layer.Layer<
         }
 
         current = path.dirname(current)
+      }
+
+      // path-scoped rules whose globs match the file
+      for (const rule of yield* rules()) {
+        if (rule.paths.length === 0 || already.has(rule.filepath) || !rule.content) continue
+        const relativeTarget = path.relative(rule.base, target)
+        if (!rule.paths.some((glob) => new Bun.Glob(glob).match(relativeTarget))) continue
+        const set = s.claims.get(messageID) ?? new Set<string>()
+        s.claims.set(messageID, set)
+        if (set.has(rule.filepath)) continue
+        set.add(rule.filepath)
+        results.push({ filepath: rule.filepath, content: `Rules from: ${rule.filepath}\n${rule.content}` })
       }
 
       return results

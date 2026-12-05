@@ -48,7 +48,7 @@ Priority: **P0** now, **P1** next, **P2** later. Size: **S** under a day, **M** 
 
 ### P1: context engineering
 - [x] **M** MCP tool search: above `aioven.mcpToolSearch` MCP tools (default 15), the model gets `mcp_tool_search`, and matches load on demand until compaction (recorded in the call's metadata, so it survives reloads). Each load changes the tool list and misses the prompt cache once (see cache hygiene).
-- [ ] **M** Path-scoped rules (`.claude/rules/*.md` with `paths:`) that load when matching files are touched.
+- [x] **M** Path-scoped rules: Markdown under `.claude/rules` or `.opencode/rules` with `paths:` globs is attached when a matching file is read (once per message, like nested AGENTS.md); rules without `paths` are always in the system prompt.
 - [ ] **M** Auto memory: agent-written notes with an index, plus a memory page in the TUI.
 - [x] **S** Trim large tool output: already there (legacy `tool/truncate.ts` and V2 `ToolOutputStore` cap output at 2,000 lines / 50 KB and save the full text to a file the agent can read).
 - [ ] **M** Compaction:

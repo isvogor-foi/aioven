@@ -112,6 +112,34 @@ function loaded(filepath: string): SessionV1.WithParts[] {
 }
 
 describe("Instruction.resolve", () => {
+  it.live("attaches a path-scoped rule when a matching file is read; unscoped rules are system-wide", () =>
+    withFiles(
+      {
+        ".claude/rules/api.md": "---\npaths:\n  - \"src/api/**/*.ts\"\n---\nValidate every request body.",
+        ".opencode/rules/style.md": "Prefer const.",
+        "src/api/users.ts": "export {}",
+        "src/ui/view.ts": "export {}",
+      },
+      (dir) =>
+        Effect.gen(function* () {
+          const svc = yield* Instruction.Service
+          const system = yield* svc.systemPaths()
+          expect(system.has(path.join(dir, ".opencode/rules/style.md"))).toBe(true)
+          expect(system.has(path.join(dir, ".claude/rules/api.md"))).toBe(false)
+
+          const api = yield* svc.resolve([], path.join(dir, "src/api/users.ts"), MessageID.make("msg_rules-1"))
+          expect(api).toEqual([
+            {
+              filepath: path.join(dir, ".claude/rules/api.md"),
+              content: `Rules from: ${path.join(dir, ".claude/rules/api.md")}\nValidate every request body.`,
+            },
+          ])
+          expect(yield* svc.resolve([], path.join(dir, "src/api/users.ts"), MessageID.make("msg_rules-1"))).toEqual([])
+          expect(yield* svc.resolve([], path.join(dir, "src/ui/view.ts"), MessageID.make("msg_rules-2"))).toEqual([])
+        }),
+    ),
+  )
+
   it.live("returns empty when AGENTS.md is at project root (already in systemPaths)", () =>
     withFiles({ "AGENTS.md": "# Root Instructions", "src/file.ts": "const x = 1" }, (dir) =>
       Effect.gen(function* () {

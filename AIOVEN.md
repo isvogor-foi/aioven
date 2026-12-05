@@ -85,6 +85,7 @@ Status line: `bake M model` = main agent, its size (S/M/L) and model. While agen
 - **Background subagents** are on by default.
 - **Tools:** the `lsp` tool is on by default. `ast_grep` does structural search and rewrite (bundled `@ast-grep/cli`).
 - Nested `AGENTS.md` files are attached automatically the first time a file in that directory is read.
+- **Rules:** Markdown files under `.claude/rules/` or `.opencode/rules/`. A rule with `paths:` in its frontmatter (e.g. `paths: ["src/api/**/*.ts"]`) is attached when a matching file is read; a rule without `paths` is always in the system prompt.
 
 ## Goals
 
