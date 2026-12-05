@@ -51,6 +51,7 @@ export async function plugin(input: PluginInput): Promise<Hooks> {
       state.hooks = Option.getOrUndefined(decodeSettings(Reflect.get(config, "aioven")))?.hooks
     },
     "tool.execute.before": async (call, output) => {
+      if (!state.hooks?.PreToolUse?.length) return
       const result = await run(state.hooks?.PreToolUse, {
         event: "PreToolUse",
         tool: call.tool,
@@ -60,6 +61,8 @@ export async function plugin(input: PluginInput): Promise<Hooks> {
       if (result.feedback !== undefined) throw new Error(`Blocked by a PreToolUse hook: ${result.feedback}`)
     },
     "tool.execute.after": async (call, output) => {
+      // some callers pass no output (e.g. a failed subtask)
+      if (!state.hooks?.PostToolUse?.length || !output) return
       const result = await run(state.hooks?.PostToolUse, {
         event: "PostToolUse",
         tool: call.tool,
