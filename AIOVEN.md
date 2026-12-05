@@ -104,7 +104,7 @@ Shell hooks in `aioven.hooks`, with Claude Code semantics. Each hook gets the ev
   "aioven": {
     "hooks": {
       "PreToolUse": [{ "matcher": "bash", "command": "jq -e '.tool_input.command | test(\"rm -rf\") | not' >/dev/null || { echo 'no rm -rf' >&2; exit 2; }" }],
-      "Stop": [{ "command": "bun test 2>&1 | tail -20 >&2 || exit 2", "timeout": 300 }]
+      "Stop": [{ "command": "out=$(bun test 2>&1) || { echo \"$out\" | tail -20 >&2; exit 2; }", "timeout": 300 }]
     }
   }
 }
