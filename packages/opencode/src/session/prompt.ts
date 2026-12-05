@@ -33,6 +33,8 @@ import { Config } from "@/config/config"
 import { ConfigMarkdown } from "@/config/markdown"
 import { SessionSummary } from "./summary"
 import { NamedError } from "@opencode-ai/core/util/error"
+import { SkillInvocation } from "@opencode-ai/core/skill/invocation"
+import type { Skill } from "@/skill"
 import { SessionProcessor } from "./processor"
 import { Tool } from "@/tool/tool"
 import { Permission } from "@/permission"
@@ -1406,44 +1408,64 @@ const layer = Layer.effect(
       }
       const agentName = cmd.agent ?? input.agent
 
-      const raw = input.arguments.match(argsRegex) ?? []
-      const args = raw.map((arg) => arg.replace(quoteTrimRegex, ""))
-      const templateCommand = yield* Effect.promise(async () => cmd.template)
+      const template = (
+        cmd.skill
+          ? yield* renderSkill({
+              skill: cmd.skill,
+              template: yield* Effect.promise(async () => cmd.template),
+              args: input.arguments,
+              sessionID: input.sessionID,
+              directory: (yield* InstanceState.context).directory,
+              agentRules: (agentName ? yield* agents.get(agentName) : yield* agents.defaultInfo())?.permission ?? [],
+              shell: Shell.preferred((yield* config.get()).shell),
+            }).pipe(
+              Effect.mapError((error) => new NamedError.Unknown({ message: error.message })),
+              Effect.tapError((error) =>
+                events.publish(Session.Event.Error, { sessionID: input.sessionID, error: error.toObject() }),
+              ),
+              Effect.orDie,
+            )
+          : yield* Effect.gen(function* () {
+              const raw = input.arguments.match(argsRegex) ?? []
+              const args = raw.map((arg) => arg.replace(quoteTrimRegex, ""))
+              const templateCommand = yield* Effect.promise(async () => cmd.template)
 
-      const placeholders = templateCommand.match(placeholderRegex) ?? []
-      let last = 0
-      for (const item of placeholders) {
-        const value = Number(item.slice(1))
-        if (value > last) last = value
-      }
+              const placeholders = templateCommand.match(placeholderRegex) ?? []
+              let last = 0
+              for (const item of placeholders) {
+                const value = Number(item.slice(1))
+                if (value > last) last = value
+              }
 
-      const withArgs = templateCommand.replaceAll(placeholderRegex, (_, index) => {
-        const position = Number(index)
-        const argIndex = position - 1
-        if (argIndex >= args.length) return ""
-        if (position === last) return args.slice(argIndex).join(" ")
-        return args[argIndex]
-      })
-      const usesArgumentsPlaceholder = templateCommand.includes("$ARGUMENTS")
-      let template = withArgs.replaceAll("$ARGUMENTS", input.arguments)
+              const withArgs = templateCommand.replaceAll(placeholderRegex, (_, index) => {
+                const position = Number(index)
+                const argIndex = position - 1
+                if (argIndex >= args.length) return ""
+                if (position === last) return args.slice(argIndex).join(" ")
+                return args[argIndex]
+              })
+              const usesArgumentsPlaceholder = templateCommand.includes("$ARGUMENTS")
+              let template = withArgs.replaceAll("$ARGUMENTS", input.arguments)
 
-      if (placeholders.length === 0 && !usesArgumentsPlaceholder && input.arguments.trim()) {
-        template = template + "\n\n" + input.arguments
-      }
+              if (placeholders.length === 0 && !usesArgumentsPlaceholder && input.arguments.trim()) {
+                template = template + "\n\n" + input.arguments
+              }
 
-      const shellMatches = ConfigMarkdown.shell(template)
-      if (shellMatches.length > 0) {
-        const cfg = yield* config.get()
-        const sh = Shell.preferred(cfg.shell)
-        const results = yield* Effect.promise(() =>
-          Promise.all(
-            shellMatches.map(async ([, cmd]) => (await Process.text([cmd], { shell: sh, nothrow: true })).text),
-          ),
-        )
-        let index = 0
-        template = template.replace(bashRegex, () => results[index++])
-      }
-      template = template.trim()
+              const shellMatches = ConfigMarkdown.shell(template)
+              if (shellMatches.length > 0) {
+                const cfg = yield* config.get()
+                const sh = Shell.preferred(cfg.shell)
+                const results = yield* Effect.promise(() =>
+                  Promise.all(
+                    shellMatches.map(async ([, cmd]) => (await Process.text([cmd], { shell: sh, nothrow: true })).text),
+                  ),
+                )
+                let index = 0
+                template = template.replace(bashRegex, () => results[index++])
+              }
+              return template
+            })
+      ).trim()
 
       const taskModel = yield* Effect.gen(function* () {
         if (cmd.model) return Provider.parseModel(cmd.model)
@@ -1626,6 +1648,69 @@ export function createStructuredOutputTool(input: {
     },
   })
 }
+/**
+ * A skill run from the slash menu, with Claude Code semantics: `$0` arguments and `!` commands that run only when
+ * the agent or the skill's allowed-tools already allow them (a deny always wins). Command files keep OpenCode's `$1`
+ * and unchecked `!`, as upstream.
+ */
+function renderSkill(input: {
+  skill: Skill.Info
+  template: string
+  args: string
+  sessionID: string
+  directory: string
+  agentRules: PermissionV1.Ruleset
+  shell: string | boolean
+}) {
+  return Effect.gen(function* () {
+    const body = SkillInvocation.render(
+      { content: input.template, location: input.skill.location, arguments: input.skill.arguments },
+      { args: input.args, sessionID: input.sessionID, projectDir: input.directory },
+    )
+    const commands = SkillInvocation.commands(body)
+    if (commands.length === 0) return body
+    const grant = legacyGrant(input.skill, input.directory)
+    const blocked = commands.find(
+      (command) =>
+        Permission.evaluate("bash", command, input.agentRules).action === "deny" ||
+        Permission.evaluate("bash", command, grant.restrict).action === "deny" ||
+        Permission.evaluate("bash", command, input.agentRules, grant.allow).action !== "allow",
+    )
+    if (blocked !== undefined)
+      return yield* Effect.fail(
+        new Error(
+          `skill ${input.skill.name}: command \`${blocked}\` not pre-approved; add Bash(${blocked}) to the skill's allowed-tools`,
+        ),
+      )
+    const outputs = new Map<string, string>()
+    for (const command of commands) {
+      const result = yield* Effect.promise(() =>
+        Process.text([command], { shell: input.shell, cwd: input.directory, nothrow: true, timeout: 120_000 }),
+      )
+      const output = (result.text + result.stderr.toString()).trimEnd()
+      if (result.code !== 0)
+        return yield* Effect.fail(
+          new Error(
+            `skill ${input.skill.name}: command \`${command}\` exited with ${result.code}${output ? `: ${output}` : ""} (append "|| true" to tolerate failure)`,
+          ),
+        )
+      outputs.set(command, output)
+    }
+    return SkillInvocation.inject(body, outputs)
+  })
+}
+
+/** A skill's allowed/disallowed tools as legacy permission rules, split as in V2: allows lift asks, restrictions deny. */
+export function legacyGrant(skill: Skill.Info, directory: string) {
+  const grant = SkillInvocation.rules(skill, {
+    CLAUDE_SKILL_DIR: path.dirname(skill.location),
+    CLAUDE_PROJECT_DIR: directory,
+  })
+  const legacy = (rules: ReadonlyArray<{ action: string; resource: string; effect: PermissionV1.Rule["action"] }>) =>
+    rules.map((rule) => ({ permission: rule.action, pattern: rule.resource, action: rule.effect }))
+  return { allow: legacy(grant.allow), restrict: legacy(grant.restrict) }
+}
+
 const bashRegex = /!`([^`]+)`/g
 // Match [Image N] as single token, quoted strings, or non-space sequences
 const argsRegex = /(?:\[Image\s+\d+\]|"[^"]*"|'[^']*'|[^\s"']+)/gi

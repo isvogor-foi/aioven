@@ -31,7 +31,11 @@ export const Info = Schema.Struct({
   hints: Schema.Array(Schema.String),
 }).annotate({ identifier: "Command" })
 
-export type Info = Omit<Schema.Schema.Type<typeof Info>, "template"> & { template: Promise<string> | string }
+export type Info = Omit<Schema.Schema.Type<typeof Info>, "template"> & {
+  template: Promise<string> | string
+  /** the skill behind a `source: "skill"` entry: rendered with Claude Code semantics, not as a command file */
+  skill?: Skill.Info
+}
 
 export function hints(template: string) {
   const result: string[] = []
@@ -139,6 +143,7 @@ const layer = Layer.effect(
           name: item.name,
           description: item.description,
           source: "skill",
+          skill: item,
           get template() {
             if (!dir) return item.content
             return [

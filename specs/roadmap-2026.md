@@ -26,9 +26,9 @@ AIOven's natural pitch: *the agent that spends the fewest tokens to get verified
 Priority: **P0** now, **P1** next, **P2** later. Size: **S** under a day, **M** days, **L** a week or more. A **check** item needs a quick look at the code before you scope it.
 
 ### P0: finish skills-first (the identity)
-- [ ] **L** Run the TUI on the V2 runtime, or bridge prompts to `SessionV2`. Inline grants, forks and V2 caveman are invisible until this is done.
-- [ ] **S** Close the legacy gap: `SessionPrompt.command` runs `` !`cmd` `` in skills and commands without a permission check.
-- [ ] **S** One argument convention: `$0` for skills on legacy, as V2 already does. Keep `$1` for old command files.
+- [ ] **L** Run the TUI on the V2 runtime. **Blocked by V2 parity:** V2 has no task tool (subagents), no MCP tools, no LSP and no recipe/plan tools, so moving now would drop features. Those four are the real P0 for V2. Meanwhile, skills-first behaviour is brought to legacy where possible (items below). Forks stay V2-only (decision 9).
+- [x] **S** Close the legacy gap for skills: slash-run skills run `` !`cmd` `` only when the agent or `allowed-tools` already allow it (a deny wins); anything else fails with a reason. Command files keep upstream OpenCode behaviour (this repo's own `commit.md` relies on it).
+- [x] **S** One argument convention: `$0` for skills on legacy, as V2 already does. Command files keep `$1`.
 - [ ] **M** Bundled skills in `core/src/aioven/skills/`:
   - pantry, taster, thermometer and cookbook as skills;
   - a `code-review` skill with severity-ranked findings;

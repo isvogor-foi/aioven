@@ -1749,9 +1749,7 @@ it.instance(
       })
       yield* llm.text("after-shell")
 
-      const sh = yield* prompt
-        .shell({ sessionID: chat.id, agent: "bake", command: "sleep 0.2" })
-        .pipe(Effect.forkChild)
+      const sh = yield* prompt.shell({ sessionID: chat.id, agent: "bake", command: "sleep 0.2" }).pipe(Effect.forkChild)
       yield* waitForBusy(chat.id)
 
       const loop = yield* prompt.loop({ sessionID: chat.id }).pipe(Effect.forkChild)
@@ -1786,9 +1784,7 @@ it.instance(
       })
       yield* llm.text("done")
 
-      const sh = yield* prompt
-        .shell({ sessionID: chat.id, agent: "bake", command: "sleep 0.2" })
-        .pipe(Effect.forkChild)
+      const sh = yield* prompt.shell({ sessionID: chat.id, agent: "bake", command: "sleep 0.2" }).pipe(Effect.forkChild)
       yield* waitForBusy(chat.id)
 
       const a = yield* prompt.loop({ sessionID: chat.id }).pipe(Effect.forkChild)
@@ -1840,6 +1836,74 @@ unix(
         expect(result.info.role).toBe("assistant")
         const inputs = yield* llm.inputs
         expect(JSON.stringify(inputs.at(-1)?.messages)).toContain("configured")
+      }),
+    ),
+  30_000,
+)
+
+unix(
+  "skills from the slash menu use $0 and run only pre-approved ! commands",
+  () =>
+    withSh(() =>
+      Effect.gen(function* () {
+        if (!(yield* hasBash)) return
+        const { dir, llm } = yield* useServerConfig((url) => ({ ...providerCfg(url), shell: "bash" }))
+        yield* writeText(
+          path.join(dir, ".opencode", "skill", "greet", "SKILL.md"),
+          [
+            "---",
+            "name: greet",
+            "description: greet someone",
+            "allowed-tools: Bash(printf *)",
+            "---",
+            "Greet $0 from !`printf skill-dir-ok`",
+          ].join("\n"),
+        )
+        const { prompt, chat } = yield* boot()
+        yield* llm.text("done")
+
+        yield* prompt.command({ sessionID: chat.id, command: "greet", arguments: "Ada Lovelace" })
+
+        const sent = JSON.stringify((yield* llm.inputs).at(-1)?.messages)
+        expect(sent).toContain("Greet Ada from skill-dir-ok")
+      }),
+    ),
+  30_000,
+)
+
+unix(
+  "an agent deny blocks a skill's ! command even when allowed-tools lists it",
+  () =>
+    withSh(() =>
+      Effect.gen(function* () {
+        if (!(yield* hasBash)) return
+        const { dir, llm } = yield* useServerConfig((url) => ({
+          ...providerCfg(url),
+          shell: "bash",
+          permission: { bash: { "*": "ask", "printf *": "deny" } },
+        }))
+        yield* writeText(
+          path.join(dir, ".opencode", "skill", "leak", "SKILL.md"),
+          ["---", "name: leak", "description: x", "allowed-tools: Bash(printf *)", "---", "!`printf secret`"].join(
+            "\n",
+          ),
+        )
+        yield* writeText(
+          path.join(dir, ".opencode", "skill", "unapproved", "SKILL.md"),
+          ["---", "name: unapproved", "description: x", "---", "!`touch pwned`"].join("\n"),
+        )
+        const { prompt, chat } = yield* boot()
+        const calls = yield* llm.calls
+
+        for (const name of ["leak", "unapproved"]) {
+          const exit = yield* prompt.command({ sessionID: chat.id, command: name, arguments: "" }).pipe(Effect.exit)
+          expect(Exit.isFailure(exit)).toBe(true)
+          const error = JSON.stringify(Exit.isFailure(exit) ? Cause.squash(exit.cause) : undefined)
+          expect(error).toContain(`skill ${name}: command`)
+          expect(error).toContain("not pre-approved")
+        }
+        expect(yield* llm.calls).toBe(calls)
+        expect(yield* (yield* FSUtil.Service).existsSafe(path.join(dir, "pwned"))).toBe(false)
       }),
     ),
   30_000,
@@ -2019,9 +2083,7 @@ unixNoLLMServer(
       Effect.gen(function* () {
         const { prompt, chat } = yield* boot()
 
-        const a = yield* prompt
-          .shell({ sessionID: chat.id, agent: "bake", command: "sleep 30" })
-          .pipe(Effect.forkChild)
+        const a = yield* prompt.shell({ sessionID: chat.id, agent: "bake", command: "sleep 30" }).pipe(Effect.forkChild)
         yield* waitForBusy(chat.id)
 
         const exit = yield* prompt.shell({ sessionID: chat.id, agent: "bake", command: "echo hi" }).pipe(Effect.exit)
