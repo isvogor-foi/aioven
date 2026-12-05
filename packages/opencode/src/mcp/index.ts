@@ -166,6 +166,8 @@ export interface Interface {
   readonly clients: () => Effect.Effect<Record<string, MCPClient>>
   readonly instructions: () => Effect.Effect<ServerInstructions[]>
   readonly tools: () => Effect.Effect<Record<string, McpTool>>
+  /** Tool names each connected server offers, as the server names them. */
+  readonly toolNames: () => Effect.Effect<Record<string, string[]>>
   readonly prompts: () => Effect.Effect<Record<string, PromptInfo & { client: string }>>
   readonly resources: (clientName?: string) => Effect.Effect<Record<string, ResourceInfo & { client: string }>>
   readonly resourceTemplates: (
@@ -612,6 +614,15 @@ const layer = Layer.effect(
       return s.clients
     })
 
+    const toolNames = Effect.fn("MCP.toolNames")(function* () {
+      const s = yield* InstanceState.get(state)
+      return Object.fromEntries(
+        Object.entries(s.defs)
+          .filter(([name]) => s.status[name]?.status === "connected")
+          .map(([name, defs]) => [name, defs.map((def) => def.name)]),
+      )
+    })
+
     const instructions = Effect.fn("MCP.instructions")(function* () {
       const s = yield* InstanceState.get(state)
       return Object.entries(s.instructions)
@@ -974,6 +985,7 @@ const layer = Layer.effect(
       clients,
       instructions,
       tools,
+      toolNames,
       prompts,
       resources,
       resourceTemplates,

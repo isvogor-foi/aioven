@@ -8724,6 +8724,36 @@ export type McpAddResponses = {
 
 export type McpAddResponse = McpAddResponses[keyof McpAddResponses]
 
+export type McpToolsData = {
+  body?: never
+  path?: never
+  query?: {
+    directory?: string
+    workspace?: string
+  }
+  url: "/mcp/tools"
+}
+
+export type McpToolsErrors = {
+  /**
+   * Bad request
+   */
+  400: BadRequestError
+}
+
+export type McpToolsError = McpToolsErrors[keyof McpToolsErrors]
+
+export type McpToolsResponses = {
+  /**
+   * Tool names per connected server
+   */
+  200: {
+    [key: string]: Array<string>
+  }
+}
+
+export type McpToolsResponse = McpToolsResponses[keyof McpToolsResponses]
+
 export type McpAuthRemoveData = {
   body?: never
   path: {

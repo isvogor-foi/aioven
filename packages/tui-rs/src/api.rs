@@ -56,6 +56,17 @@ impl Api {
     pub async fn skills(&self) -> Result<Vec<Skill>> {
         self.get("/skill").await
     }
+    pub async fn mcp_status(&self) -> Result<std::collections::HashMap<String, McpState>> {
+        self.get("/mcp").await
+    }
+    pub async fn mcp_tools(&self) -> Result<std::collections::HashMap<String, Vec<String>>> {
+        self.get("/mcp/tools").await
+    }
+    /// connect or disconnect a configured MCP server for this run (config unchanged)
+    pub async fn mcp_toggle(&self, name: &str, connect: bool) -> Result<()> {
+        let verb = if connect { "connect" } else { "disconnect" };
+        self.post(&format!("/mcp/{}/{verb}", urlencoding(name)), json!({})).await.map(|_| ())
+    }
     pub async fn config(&self) -> Result<Value> {
         self.get("/config").await
     }
@@ -271,4 +282,14 @@ impl Api {
     pub async fn question_reject(&self, request: &str) -> Result<()> {
         self.post(&format!("/question/{request}/reject"), json!({})).await.map(|_| ())
     }
+}
+
+/// Percent-encode a path segment.
+fn urlencoding(s: &str) -> String {
+    s.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
 }

@@ -184,3 +184,46 @@ async fn cheatsheet_scrolls_on_80x24() {
     let s = screen(&mut a, 80, 24);
     assert!(s.contains("Ctrl+C twice"), "{s}");
 }
+
+#[tokio::test]
+async fn skills_page_lists_skills_calls_and_hidden_reasons() {
+    let mut a = app(Some(session("ses_1")));
+    let skill = |name: &str, location: &str| crate::types::Skill { name: name.into(), location: location.into(), ..Default::default() };
+    let mut review = skill("review", "/tmp/project/.claude/skills/review/SKILL.md");
+    review.context = Some("fork".into());
+    review.skills = vec!["lint".into()];
+    review.description = Some("Review the diff".into());
+    let mut browser = skill("chrome-browser", "/x/.claude/skills/synced/chrome/SKILL.md");
+    browser.incompatible = Some("needs claude in chrome".into());
+    a.store.skills = vec![review, skill("lint", "/x/lint/SKILL.md"), browser];
+    a.update(Action::Skills);
+    assert_eq!(a.view, View::Skills);
+    let s = screen(&mut a, 160, 30);
+    assert!(s.contains("Skills · 2 available") && s.contains("⑂ fork") && s.contains("project"), "{s}");
+    assert!(s.contains("may call ⟶ lint") && s.contains("Review the diff"), "{s}");
+    assert!(s.contains("Hidden · 1") && s.contains("needs claude in chrome"), "{s}");
+    assert!(s.contains("This session") && s.contains("no skills"), "{s}");
+}
+
+#[test]
+fn mcp_page_shows_status_tools_and_playwright_preset() {
+    use crate::types::McpState;
+    let mut a = app(Some(session("ses_1")));
+    a.view = View::Mcp;
+    assert!(screen(&mut a, 160, 30).contains("loading MCP servers"));
+    a.mcp = Some((
+        [
+            ("github".to_string(), McpState { status: "connected".into(), error: None }),
+            ("db".to_string(), McpState { status: "failed".into(), error: Some("spawn ENOENT".into()) }),
+        ]
+        .into(),
+        [("github".to_string(), vec!["search_issues".to_string(), "create_issue".to_string()])].into(),
+    ));
+    a.list_sel = 1;
+    let s = screen(&mut a, 160, 30);
+    assert!(s.contains("✗ db  failed: spawn ENOENT") && s.contains("● github  connected · 2 tools"), "{s}");
+    assert!(s.contains("search_issues · create_issue"), "{s}");
+    assert!(s.contains("add playwright") && s.contains("npx -y @playwright/mcp@latest"), "{s}");
+    a.update(Action::ListMove(5));
+    assert_eq!(a.list_sel, 2, "clamped to the preset row");
+}

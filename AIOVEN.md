@@ -29,6 +29,8 @@ Every action has a key made of Enter, Esc, F1 or Ctrl+letter, which works in eve
 | Ctrl+J, or `\` then Enter | new line (Shift/Alt+Enter also work where the terminal reports them) |
 | Ctrl+T then `0`–`9` | open agent tab N (0 = main) |
 | Ctrl+T then `g` / `u` / `s` / `c` / `f` | blueprint / usage / next skill / back to chat / focus panes (`?` = cheatsheet) |
+| Ctrl+T then `k` | skills page: this session's skill tree (agent → subagents, skills each used, tokens), every skill (inline or ⑂ fork, source, tier, which skills it may call), hidden skills with the reason |
+| Ctrl+T then `m` | MCP page: each server's status and tools; ↑↓ + Enter connects or disconnects (this run only); the `+ add playwright` row saves Playwright to your global config and starts it |
 | Ctrl+N | next tab: agents → blueprint → usage → agents |
 | F1 | keyboard cheatsheet (also Ctrl+T `?`, or Ctrl+P → Keyboard shortcuts); flows into two columns on short screens |
 | Paste | multi-line text is inserted as is (bracketed paste), never sent line by line; in the menu or the connect key prompt it types one line |
@@ -43,6 +45,7 @@ Every action has a key made of Enter, Esc, F1 or Ctrl+letter, which works in eve
 | `[` `]` in the focused blueprint | select a changed file; Enter shows its diff (Esc back) |
 | Mouse wheel | scroll chat or blueprint under the pointer |
 | ← / → | on the usage page, with an empty prompt: change year (otherwise they move the cursor) |
+| ↑ / ↓ · Enter | on the skills / MCP page, with an empty prompt: scroll or select · act on the MCP row |
 | Esc | stop the agent you're viewing (asks y/n); in blueprint/usage, back to chat |
 | Ctrl+X | stop all busy agents (asks y/n) |
 | Tab / Shift+Tab | switch the main agent bake ⇄ recipe |
@@ -70,7 +73,7 @@ Status line: `bake M model` = main agent, its size (S/M/L) and model. While agen
 ## Built-in behaviour
 
 - **Errors stay visible:** when the model fails (quota, auth, network) the chat and the status line show the reason, e.g. `↻ retry #2 in 20h: You exceeded your current quota…`.
-- **Caveman ultra** is the default writing style for every agent, helpers included. Set `aioven.terse` to `full`, `lite` or `off` to change it.
+- **Caveman ultra** is the default writing style for every agent, helpers included, and for V2 sessions and forked skills. Set `aioven.terse` to `full`, `lite` or `off` (or Ctrl+P → Caveman) to change it; V2 sessions pick up the change on their next turn.
 - **Components first:** bake names the components, interfaces and communication before editing, and writes a short design when there is no recipe. Taster checks code against the recipe's interfaces first; those findings are marked `[interface]`.
 
 - **Recipe mode** (planning) is on by default. Recipes must define components, interfaces and communication before any implementation steps. When you approve a recipe ("recipe ready"), it switches to bake, which turns the steps into todos.

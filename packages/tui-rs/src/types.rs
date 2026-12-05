@@ -336,10 +336,38 @@ pub struct Agent {
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub struct Skill {
     pub name: String,
     #[serde(default)]
     pub description: Option<String>,
+    #[serde(default)]
+    pub location: String,
+    /// false = model only (not in the / list)
+    #[serde(default)]
+    pub slash: Option<bool>,
+    /// false = slash only (the model never sees it)
+    #[serde(default)]
+    pub model_invocable: Option<bool>,
+    /// "fork" = runs in a child session
+    #[serde(default)]
+    pub context: Option<String>,
+    #[serde(default)]
+    pub tier: Option<String>,
+    /// skills a forked skill may invoke
+    #[serde(default)]
+    pub skills: Vec<String>,
+    /// why AIOven hides it (other host, missing tools)
+    #[serde(default)]
+    pub incompatible: Option<String>,
+}
+
+/// One MCP server's status (`GET /mcp`).
+#[derive(Debug, Clone, Default, Deserialize, PartialEq)]
+pub struct McpState {
+    pub status: String,
+    #[serde(default)]
+    pub error: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

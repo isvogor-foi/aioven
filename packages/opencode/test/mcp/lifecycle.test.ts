@@ -315,6 +315,7 @@ it.instance("disconnect removes protocol data and reconnect establishes a new se
     yield* mcp.disconnect("reconnect-server")
     expect((yield* mcp.status())["reconnect-server"]?.status).toBe("disabled")
     expect(Object.keys(yield* mcp.tools())).toEqual([])
+    expect(yield* mcp.toolNames()).toEqual({})
     yield* pollWithTimeout(
       Effect.sync(() => (server.state.aborted > 0 ? server.state.aborted : undefined)),
       "disconnected HTTP session was not aborted",
@@ -324,6 +325,7 @@ it.instance("disconnect removes protocol data and reconnect establishes a new se
     yield* mcp.connect("reconnect-server")
     expect((yield* mcp.status())["reconnect-server"]?.status).toBe("connected")
     expect(Object.keys(yield* mcp.tools())).toEqual(["reconnect-server_test_tool"])
+    expect(yield* mcp.toolNames()).toEqual({ "reconnect-server": ["test_tool"] })
   }),
 )
 

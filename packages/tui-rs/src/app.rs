@@ -22,6 +22,10 @@ pub enum View {
     Blueprint,
     Skill(String),
     Usage,
+    /// every skill, the session's skill tree and what each skill may call
+    Skills,
+    /// MCP servers: status, tools, connect/disconnect, presets
+    Mcp,
     /// P7: patch of one changed file
     Diff(String),
 }
@@ -56,7 +60,26 @@ pub enum NetMsg {
     /// P8: the pending root session was created
     Created(Session),
     Config(serde_json::Value),
+    Skills(Vec<crate::types::Skill>),
+    Mcp { status: std::collections::HashMap<String, crate::types::McpState>, tools: std::collections::HashMap<String, Vec<String>> },
     Error(String),
+}
+
+pub enum McpEntry {
+    Server(crate::overview::McpRow),
+    /// name, description, command
+    Preset(&'static str, &'static str, &'static [&'static str]),
+}
+
+async fn send_mcp(api: &Api, tx: &tokio::sync::mpsc::UnboundedSender<NetMsg>) {
+    match (api.mcp_status().await, api.mcp_tools().await) {
+        (Ok(status), tools) => {
+            let _ = tx.send(NetMsg::Mcp { status, tools: tools.unwrap_or_default() });
+        }
+        (Err(e), _) => {
+            let _ = tx.send(NetMsg::Error(format!("mcp: {e:#}")));
+        }
+    }
 }
 
 pub struct App {
@@ -107,6 +130,10 @@ pub struct App {
     pub variants: std::collections::HashMap<(String, String), Vec<String>>,
     pub usage: Option<crate::usage::Usage>,
     pub usage_year: i64,
+    /// MCP page data; None until loaded
+    pub mcp: Option<(std::collections::HashMap<String, crate::types::McpState>, std::collections::HashMap<String, Vec<String>>)>,
+    /// selection (MCP) / scroll (skills) on list pages
+    pub list_sel: usize,
     pub connect: Option<Step>,
     pub connect_providers: Vec<connect::ProviderChoice>,
     connect_methods: std::collections::HashMap<String, Vec<connect::Method>>,
@@ -181,6 +208,8 @@ impl App {
             variants: Default::default(),
             usage: None,
             usage_year: 0,
+            mcp: None,
+            list_sel: 0,
             connect: None,
             connect_providers: Vec::new(),
             connect_methods: Default::default(),
@@ -240,7 +269,7 @@ impl App {
         } else {
             Popup::None
         };
-        KeyContext { modal, in_chat: self.view == View::Chat, focus: self.focus, popup, usage: self.view == View::Usage, diff: matches!(self.view, View::Diff(_)), leader: self.leader, input_empty: self.input_text().is_empty() }
+        KeyContext { modal, in_chat: self.view == View::Chat, focus: self.focus, popup, usage: self.view == View::Usage, diff: matches!(self.view, View::Diff(_)), leader: self.leader, input_empty: self.input_text().is_empty(), list: matches!(self.view, View::Skills | View::Mcp) }
     }
 
     pub fn input_text(&self) -> String {
@@ -416,6 +445,72 @@ impl App {
         self.load_children();
         self.refresh_recipe();
         self.load_pending();
+    }
+
+    /// MCP page entries: configured servers, then presets that are not configured yet.
+    pub fn mcp_entries(&self) -> Vec<McpEntry> {
+        let Some((status, tools)) = &self.mcp else { return Vec::new() };
+        let rows = crate::overview::mcp_rows(status, tools);
+        let presets = crate::overview::missing_presets(&rows);
+        rows.into_iter().map(McpEntry::Server).chain(presets.into_iter().map(|p| McpEntry::Preset(p.0, p.1, p.2))).collect()
+    }
+
+    fn mcp_activate(&mut self) {
+        if self.view != View::Mcp {
+            return;
+        }
+        let Some(entry) = self.mcp_entries().into_iter().nth(self.list_sel) else { return };
+        match entry {
+            McpEntry::Server(row) => {
+                let connect = !row.connected();
+                self.notice = Some(format!("{} {}… (this run only)", if connect { "connecting" } else { "disconnecting" }, row.name));
+                let (api, tx) = (self.api.clone(), self.tx.clone());
+                tokio::spawn(async move {
+                    match api.mcp_toggle(&row.name, connect).await {
+                        Ok(()) => {
+                            let _ = tx.send(NetMsg::Notice(format!("{} {} (this run only)", row.name, if connect { "connected" } else { "disconnected" })));
+                        }
+                        Err(e) => {
+                            let _ = tx.send(NetMsg::Error(format!("mcp {}: {e:#}", row.name)));
+                        }
+                    }
+                    send_mcp(&api, &tx).await;
+                });
+            }
+            McpEntry::Preset(name, _, command) => {
+                // saving the global config restarts the server's instances, which start the new MCP server
+                self.notice = Some(format!("adding {name}… (first start downloads it)"));
+                let patch = serde_json::json!({ "mcp": { name: { "type": "local", "command": command } } });
+                let (api, tx) = (self.api.clone(), self.tx.clone());
+                tokio::spawn(async move {
+                    match api.patch_global(patch).await {
+                        Ok(()) => {
+                            let _ = tx.send(NetMsg::Notice(format!("added {name} to your global config — starting…")));
+                            if let Ok(cfg) = api.config().await {
+                                let _ = tx.send(NetMsg::Config(cfg));
+                            }
+                            // the first start downloads the server; refresh until it reports a status
+                            for _ in 0..60 {
+                                let started = api.mcp_status().await.is_ok_and(|s| s.contains_key(name));
+                                send_mcp(&api, &tx).await;
+                                if started {
+                                    break;
+                                }
+                                tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+                            }
+                        }
+                        Err(e) => {
+                            let _ = tx.send(NetMsg::Error(format!("adding {name}: {e:#}")));
+                        }
+                    }
+                });
+            }
+        }
+    }
+
+    pub fn load_mcp(&self) {
+        let (api, tx) = (self.api.clone(), self.tx.clone());
+        tokio::spawn(async move { send_mcp(&api, &tx).await });
     }
 
     fn save_global(&mut self, patch: serde_json::Value, done: String) {
@@ -616,6 +711,8 @@ impl App {
             Item::Background => self.update(Action::Background),
             Item::Connect => self.open_connect(),
             Item::Usage => self.update(Action::Usage),
+            Item::Skills => self.update(Action::Skills),
+            Item::Mcp => self.update(Action::Mcp),
             Item::Sessions => self.open_sessions(),
             Item::Cheatsheet => self.update(Action::Cheatsheet),
             Item::AgentModels => {
@@ -868,6 +965,8 @@ impl App {
                     store::apply(&mut self.store, Event::QuestionAsked(q));
                 }
             }
+            NetMsg::Skills(list) => self.store.skills = list,
+            NetMsg::Mcp { status, tools } => self.mcp = Some((status, tools)),
             NetMsg::Error(e) => self.notice = Some(e),
         }
         self.follow_children();
@@ -1136,6 +1235,30 @@ impl App {
                 });
             }
             Action::Year(d) => self.usage_year += d as i64,
+            Action::Skills => {
+                self.view = if self.view == View::Skills { View::Chat } else { View::Skills };
+                self.list_sel = 0;
+                let (api, tx) = (self.api.clone(), self.tx.clone());
+                tokio::spawn(async move {
+                    if let Ok(list) = api.skills().await {
+                        let _ = tx.send(NetMsg::Skills(list));
+                    }
+                });
+            }
+            Action::Mcp => {
+                self.view = if self.view == View::Mcp { View::Chat } else { View::Mcp };
+                self.list_sel = 0;
+                self.load_mcp();
+            }
+            Action::ListMove(d) => {
+                let len = match self.view {
+                    View::Mcp => self.mcp_entries().len(),
+                    // scroll offset; the renderer clamps it
+                    _ => usize::MAX,
+                };
+                self.list_sel = (self.list_sel as i64 + d as i64).clamp(0, len.saturating_sub(1) as i64) as usize;
+            }
+            Action::ListActivate => self.mcp_activate(),
             Action::Editor => self.edit_request = Some(self.input_text()),
             Action::OpenMenu => {
                 self.menu_open = true;

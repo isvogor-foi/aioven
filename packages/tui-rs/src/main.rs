@@ -15,6 +15,7 @@ mod events;
 mod keys;
 mod markdown;
 mod menu;
+mod overview;
 mod plan_model;
 mod server;
 mod store;

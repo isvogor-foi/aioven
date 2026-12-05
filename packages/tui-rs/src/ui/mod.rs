@@ -10,6 +10,7 @@ mod sidebar;
 mod status;
 mod top_bar;
 mod usage;
+mod overview;
 pub mod ticker;
 #[cfg(test)]
 mod tests;
@@ -165,6 +166,8 @@ pub fn render(f: &mut Frame, app: &mut App) {
         View::Blueprint => blueprint::render(f, body[0], app),
         View::Skill(name) => blueprint::render_skill(f, body[0], app, name),
         View::Usage => usage::render(f, body[0], app),
+        View::Skills => overview::render_skills(f, body[0], app),
+        View::Mcp => overview::render_mcp(f, body[0], app),
         View::Diff(file) => diff::render(f, body[0], app, file),
     }
     sidebar::render(f, body[1], app);
