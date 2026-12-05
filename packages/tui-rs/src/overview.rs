@@ -51,7 +51,7 @@ pub fn source(location: &str, project_dir: &str, home: &str) -> &'static str {
     if location.contains("/.claude/skills/synced/") {
         return "claude.ai";
     }
-    if location.contains("/aioven/skills/") {
+    if location == "<built-in>" || location.contains("/aioven/skills/") {
         return "bundled";
     }
     if !project_dir.is_empty() && location.starts_with(&format!("{}/", project_dir.trim_end_matches('/'))) {
@@ -176,6 +176,11 @@ mod tests {
 
     fn skill(name: &str, location: &str) -> Skill {
         Skill { name: name.into(), location: location.into(), ..Default::default() }
+    }
+
+    #[test]
+    fn bundled_skills_are_labelled() {
+        assert_eq!(source("<built-in>", "/p", "/h"), "bundled");
     }
 
     #[test]

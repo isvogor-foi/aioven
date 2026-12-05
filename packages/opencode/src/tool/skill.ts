@@ -1,4 +1,5 @@
 import path from "path"
+import { AIOvenSkills } from "@/aioven/skills"
 import { Effect, Schema } from "effect"
 import { Ripgrep } from "@opencode-ai/core/ripgrep"
 import { Skill } from "../skill"
@@ -42,14 +43,18 @@ export const SkillTool = Tool.define(
 
           const dir = path.dirname(info.location)
           const base = dir
-          const files = yield* ripgrep.find({
-            cwd: dir,
-            pattern: "!**/SKILL.md",
-            hidden: true,
-            follow: false,
-            signal: ctx.abort,
-            limit: 10,
-          })
+          // bundled skills have no directory; searching "." would list the project's files as skill files
+          const bundled = info.location === AIOvenSkills.LOCATION
+          const files = bundled
+            ? []
+            : yield* ripgrep.find({
+                cwd: dir,
+                pattern: "!**/SKILL.md",
+                hidden: true,
+                follow: false,
+                signal: ctx.abort,
+                limit: 10,
+              })
 
           return {
             title: `Loaded skill: ${info.name}`,
@@ -59,13 +64,17 @@ export const SkillTool = Tool.define(
               "",
               info.content.trim(),
               "",
-              `Base directory for this skill: ${base}`,
-              "Relative paths in this skill (e.g., scripts/, reference/) are relative to this base directory.",
-              "Note: file list is sampled.",
-              "",
-              "<skill_files>",
-              files.map((file) => `<file>${path.resolve(dir, file.path)}</file>`).join("\n"),
-              "</skill_files>",
+              ...(bundled
+                ? ["This skill is bundled with AIOven and has no files."]
+                : [
+                    `Base directory for this skill: ${base}`,
+                    "Relative paths in this skill (e.g., scripts/, reference/) are relative to this base directory.",
+                    "Note: file list is sampled.",
+                    "",
+                    "<skill_files>",
+                    files.map((file) => `<file>${path.resolve(dir, file.path)}</file>`).join("\n"),
+                    "</skill_files>",
+                  ]),
               "</skill_content>",
             ].join("\n"),
             metadata: {

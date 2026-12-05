@@ -30,11 +30,11 @@ Priority: **P0** now, **P1** next, **P2** later. Size: **S** under a day, **M** 
 - [x] **S** Close the legacy gap for skills: slash-run skills run `` !`cmd` `` only when the agent or `allowed-tools` already allow it (a deny wins); anything else fails with a reason. Command files keep upstream OpenCode behaviour (this repo's own `commit.md` relies on it).
 - [x] **S** One argument convention: `$0` for skills on legacy, as V2 already does. Command files keep `$1`.
 - [x] **M** `allowed-tools` / `disallowed-tools` on legacy (slash menu and skill tool): allows only lift an ask, restrictions deny and hide the tool, nothing overrides an agent deny; cleared when the session goes idle.
-- [ ] **M** Bundled skills in `core/src/aioven/skills/`:
-  - pantry, taster, thermometer and cookbook as skills;
-  - a `code-review` skill with severity-ranked findings;
-  - a `debug` skill;
-  - a `batch` skill (fan-out).
+- [ ] **M** Bundled skills (legacy: `opencode/src/aioven/skills.ts`, location `<built-in>`, a same-named file on disk wins):
+  - [ ] pantry, taster, thermometer and cookbook as skills (they remain agents; V2 forks would make them skills);
+  - [x] a `code-review` skill with severity-ranked findings;
+  - [x] a `debug` skill (reproduce → hypothesise → test → fix with a regression test);
+  - [x] a `batch` skill (fan-out to parallel subagents, then one verification).
 - [ ] **M** V2 applies `tier` → model and `budget` per invocation. This needs the `aioven` config in V2, which now exists.
 - [x] **M** Skill listing budget: `skills.listingBudget` (default 8,000 characters, split evenly, never under 120 per skill; deterministic, so cache-safe). Per-skill on/off is the skills-page toggle.
 - [x] **S** Store slash-skill uses durably (`metadata.skill` on the prompt's text part), so the session skill tree survives a reload.

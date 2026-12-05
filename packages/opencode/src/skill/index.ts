@@ -1,4 +1,5 @@
 import { LayerNode } from "@opencode-ai/core/effect/layer-node"
+import { AIOvenSkills } from "@/aioven/skills"
 import { AIOvenDefaults } from "@opencode-ai/core/aioven"
 import path from "path"
 import { Effect, Layer, Context, Schema } from "effect"
@@ -123,7 +124,7 @@ const add = Effect.fnUntraced(function* (state: State, match: string, events: Ev
 
   if (!isSkillFrontmatter(md.data)) return
 
-  if (state.skills[md.data.name]) {
+  if (state.skills[md.data.name] && state.skills[md.data.name].location !== AIOvenSkills.LOCATION) {
     yield* Effect.logWarning("duplicate skill name", {
       name: md.data.name,
       existing: state.skills[md.data.name].location,
@@ -278,6 +279,8 @@ const layer = Layer.effect(
     const state = yield* InstanceState.make(
       Effect.fn("Skill.state")(function* () {
         const s: State = { skills: {}, dirs: new Set() }
+        // bundled first, so a skill file on disk with the same name replaces it
+        for (const skill of AIOvenSkills.SKILLS) s.skills[skill.name] = { ...skill, location: AIOvenSkills.LOCATION }
         yield* loadSkills(s, yield* InstanceState.get(discovered), events)
         const exclude = (yield* config.get()).skills?.exclude
         for (const name of Object.keys(s.skills)) if (excluded(name, exclude)) delete s.skills[name]
