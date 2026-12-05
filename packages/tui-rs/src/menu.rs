@@ -16,6 +16,7 @@ pub enum Item {
     Rename,
     Delete,
     Undo,
+    Rewind,
     Redo,
     Export,
     Variant(Option<String>),
@@ -81,6 +82,7 @@ pub fn items(ctx: &Context) -> Vec<(String, Item)> {
     if ctx.has_session {
         out.push(("Session: rename…".into(), Item::Rename));
         out.push(("Session: undo last turn (reverts files)".into(), Item::Undo));
+        out.push(("Session: rewind to a prompt… (Ctrl+T r)".into(), Item::Rewind));
         if ctx.reverted {
             out.push(("Session: redo (restore undone turn)".into(), Item::Redo));
         }

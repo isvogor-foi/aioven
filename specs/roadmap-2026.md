@@ -43,7 +43,7 @@ Priority: **P0** now, **P1** next, **P2** later. Size: **S** under a day, **M** 
 - [ ] **L** An OS sandbox for bash: bubblewrap or Landlock on Linux, Seatbelt on macOS. Allowlists for filesystem and network, and an excluded-commands list.
 - [x] **M** Permission modes as one TUI switch (Ctrl+T `p`, Ctrl+P): normal, ask, accept-edits, read-only. Modes only tighten (accept-edits only lifts edit asks) and never override a deny. Not done: an `auto` mode with a classifier (needs a cheap judge model per call), and persisting the mode across restarts.
 - [x] **M** User hooks in config (`aioven.hooks`), with no JS plugin needed: `PreToolUse`, `PostToolUse` and `Stop`, Claude Code exit-code semantics. Not done: `SessionStart`, `PreCompact`, HTTP hooks.
-- [ ] **M** A rewind picker: undo the code, the conversation, or both, at any turn. Snapshots plus undo and redo exist; this adds the per-turn UI.
+- [x] **M** A rewind picker (Ctrl+T `r`, Ctrl+P): undo any prompt and everything after, files and conversation together. Not done: rewinding code only or conversation only (the legacy revert API does both).
 - [ ] **S** Mark tool, MCP and web output as untrusted in context, as a prompt-injection defence.
 
 ### P1: context engineering

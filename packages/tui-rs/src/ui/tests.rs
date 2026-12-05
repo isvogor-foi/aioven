@@ -248,3 +248,20 @@ async fn permission_mode_cycles_and_shows_in_status() {
     }
     assert_eq!(a.perm_mode, "normal");
 }
+
+#[tokio::test]
+async fn rewind_picker_lists_prompts_and_restores_the_chosen_one() {
+    let mut a = app(Some(session("ses_1")));
+    let ev = |json: &str| crate::types::Event::parse(json).expect("event parses");
+    for (id, at, text) in [("m1", 1, "first prompt"), ("m2", 2, "second prompt")] {
+        crate::store::apply(&mut a.store, ev(&format!(r#"{{"type":"message.updated","properties":{{"sessionID":"ses_1","info":{{"id":"{id}","sessionID":"ses_1","role":"user","time":{{"created":{at}}},"agent":"bake"}}}}}}"#)));
+        crate::store::apply(&mut a.store, ev(&format!(r#"{{"type":"message.part.updated","properties":{{"sessionID":"ses_1","part":{{"id":"p{id}","messageID":"{id}","sessionID":"ses_1","type":"text","text":"{text}"}}}}}}"#)));
+    }
+    a.update(Action::Rewind);
+    let s = screen(&mut a, 160, 30);
+    assert!(s.contains("REWIND") && s.contains("second prompt") && s.contains("first prompt") && s.contains("2 back"), "{s}");
+    a.update(Action::PopupMove(1));
+    a.update(Action::PopupAccept);
+    assert!(a.rewind.is_none());
+    assert_eq!(a.input_text(), "first prompt");
+}

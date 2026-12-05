@@ -27,6 +27,7 @@ pub enum Popup {
     Rename,
     AgentModels,
     Cheatsheet,
+    Rewind,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -84,6 +85,8 @@ pub enum Action {
     Mcp,
     /// next permission mode (normal → ask → accept-edits → read-only)
     CycleMode,
+    /// pick a prompt to rewind to (files and conversation)
+    Rewind,
     /// list pages: move the selection / act on it
     ListMove(i32),
     ListActivate,
@@ -130,6 +133,7 @@ pub const CHEATSHEET: &[(&str, &[(&str, &str)])] = &[
         ("Ctrl+T then g / u / s / c / f", "blueprint / usage / used skill / chat / focus"),
         ("Ctrl+T then k / m", "all skills + session tree / MCP servers"),
         ("Ctrl+T then p", "permission mode: normal → ask → accept-edits → read-only"),
+        ("Ctrl+T then r", "rewind: pick a prompt, undo it and everything after (files too)"),
         ("Ctrl+N", "next tab (agents → blueprint → usage)"),
         ("Ctrl+G · Ctrl+U · Alt+0–9", "same, where the terminal supports them"),
         ("Esc", "back to chat"),
@@ -212,6 +216,7 @@ pub fn map_key(key: KeyEvent, ctx: &KeyContext) -> Option<Action> {
             KeyCode::Char('k') => Action::Skills,
             KeyCode::Char('m') => Action::Mcp,
             KeyCode::Char('p') => Action::CycleMode,
+            KeyCode::Char('r') => Action::Rewind,
             KeyCode::Char('?') | KeyCode::Char('h') => Action::Cheatsheet,
             _ => Action::LeaderCancel,
         });
@@ -227,7 +232,7 @@ pub fn map_key(key: KeyEvent, ctx: &KeyContext) -> Option<Action> {
                 _ => Action::PopupClose,
             });
         }
-        Popup::Menu | Popup::Connect | Popup::Sessions | Popup::Rename | Popup::AgentModels => {
+        Popup::Menu | Popup::Connect | Popup::Sessions | Popup::Rename | Popup::AgentModels | Popup::Rewind => {
             return match key.code {
                 KeyCode::Up => Some(Action::PopupMove(-1)),
                 KeyCode::Down => Some(Action::PopupMove(1)),

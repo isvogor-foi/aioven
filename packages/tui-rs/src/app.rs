@@ -106,6 +106,8 @@ pub struct App {
     pub menu_open: bool,
     /// T23 sessions popup: (query, selection); list loaded once per open
     pub sessions_popup: Option<(String, usize)>,
+    /// rewind picker: selected row (newest prompt first)
+    pub rewind: Option<usize>,
     pub session_list: Vec<Session>,
     /// P3: (query, matches) of the last "@file" search
     pub file_matches: (String, Vec<String>),
@@ -197,6 +199,7 @@ impl App {
             focus: Focus::Input,
             menu_open: false,
             sessions_popup: None,
+            rewind: None,
             session_list: Vec::new(),
             file_matches: (String::new(), Vec::new()),
             variant: None,
@@ -264,6 +267,8 @@ impl App {
             Popup::Rename
         } else if self.sessions_popup.is_some() {
             Popup::Sessions
+        } else if self.rewind.is_some() {
+            Popup::Rewind
         } else if self.connect.is_some() {
             Popup::Connect
         } else if self.menu_open {
@@ -513,6 +518,37 @@ impl App {
         }
     }
 
+    /// Visible user prompts of the root session, newest first: (message id, text).
+    pub fn rewind_points(&self) -> Vec<(String, String)> {
+        derive::visible(&self.store, &self.root)
+            .iter()
+            .rev()
+            .filter(|m| matches!(m, crate::types::Message::User(_)))
+            .map(|m| {
+                let text = self
+                    .store
+                    .parts(m.id())
+                    .iter()
+                    .filter_map(|p| match &p.kind {
+                        crate::types::PartKind::Text { text, .. } => Some(text.clone()),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                (m.id().to_string(), text)
+            })
+            .collect()
+    }
+
+    /// Revert the session to just before `message` (files and conversation) and put that prompt back in the input.
+    fn rewind_to(&mut self, message: String) {
+        let text = self.rewind_points().into_iter().find(|(id, _)| *id == message).map(|(_, t)| t).unwrap_or_default();
+        self.set_input(&text);
+        self.notice = Some("rewound — Ctrl+P → redo restores it until you send a new prompt".into());
+        let (api, id) = (self.api.clone(), self.root.clone());
+        self.spawn(async move { api.revert(&id, &message).await });
+    }
+
     fn set_mode(&mut self, mode: String) {
         self.perm_mode = mode.clone();
         let about = crate::menu::MODES.iter().find(|(m, _)| *m == mode).map(|(_, a)| *a).unwrap_or("");
@@ -747,32 +783,11 @@ impl App {
                 self.rename = Some(self.store.sessions.get(&self.root).map(|s| s.title.clone()).unwrap_or_default());
             }
             Item::Delete => self.dialog = Some(Dialog::Delete(self.root.clone())),
-            Item::Undo => {
-                // last user turn that is still visible
-                let last = derive::visible(&self.store, &self.root)
-                    .iter()
-                    .rev()
-                    .find(|m| matches!(m, crate::types::Message::User(_)))
-                    .map(|m| m.id().to_string());
-                let Some(msg) = last else {
-                    self.notice = Some("nothing to undo".into());
-                    return;
-                };
-                // put the undone prompt back in the input, like an editor's undo
-                let text: String = self
-                    .store
-                    .parts(&msg)
-                    .iter()
-                    .filter_map(|p| match &p.kind {
-                        crate::types::PartKind::Text { text, .. } => Some(text.clone()),
-                        _ => None,
-                    })
-                    .collect::<Vec<_>>()
-                    .join("\n");
-                self.set_input(&text);
-                let (api, id) = (self.api.clone(), self.root.clone());
-                self.spawn(async move { api.revert(&id, &msg).await });
-            }
+            Item::Undo => match self.rewind_points().first() {
+                Some((id, _)) => self.rewind_to(id.clone()),
+                None => self.notice = Some("nothing to undo".into()),
+            },
+            Item::Rewind => self.update(Action::Rewind),
             Item::Redo => {
                 let (api, id) = (self.api.clone(), self.root.clone());
                 self.reset_input();
@@ -1281,6 +1296,26 @@ impl App {
                 self.list_sel = self.list_sel.saturating_add_signed(d as isize).min(last);
             }
             Action::ListActivate => self.mcp_activate(),
+            Action::Rewind => {
+                if self.root.is_empty() || self.rewind_points().is_empty() {
+                    self.notice = Some("nothing to rewind".into());
+                } else {
+                    self.rewind = Some(0);
+                }
+            }
+            Action::PopupMove(d) if self.rewind.is_some() => {
+                let n = self.rewind_points().len().max(1) as i64;
+                self.rewind = self.rewind.map(|sel| (sel as i64 + d as i64).rem_euclid(n) as usize);
+            }
+            Action::PopupAccept if self.rewind.is_some() => {
+                let picked = self.rewind.and_then(|sel| self.rewind_points().get(sel).map(|(id, _)| id.clone()));
+                self.rewind = None;
+                if let Some(id) = picked {
+                    self.rewind_to(id);
+                }
+            }
+            Action::PopupClose if self.rewind.is_some() => self.rewind = None,
+            Action::MenuInput(_) if self.rewind.is_some() => {}
             Action::CycleMode => {
                 let modes = crate::menu::MODES.map(|(m, _)| m);
                 let next = modes.iter().position(|m| *m == self.perm_mode).map(|i| modes[(i + 1) % modes.len()]).unwrap_or("normal");

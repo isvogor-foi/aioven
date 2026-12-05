@@ -186,6 +186,35 @@ pub fn render_sessions(f: &mut Frame, area: Rect, app: &App) {
     );
 }
 
+/// Rewind picker: the session's prompts, newest first.
+pub fn render_rewind(f: &mut Frame, area: Rect, app: &App) {
+    let Some(sel) = app.rewind else { return };
+    let points = app.rewind_points();
+    let rect = centered(area, 90, 18);
+    let inner = rect.width.saturating_sub(2) as usize;
+    let shown = 14usize;
+    let start = sel.saturating_sub(shown - 1);
+    let lines: Vec<Line> = points
+        .iter()
+        .enumerate()
+        .skip(start)
+        .take(shown)
+        .map(|(i, (_, text))| {
+            let first = crate::derive::first_line(text);
+            row(i == sel, if first.is_empty() { "(attachment)".into() } else { first }, if i == 0 { "last".into() } else { format!("{} back", i + 1) }, inner)
+        })
+        .collect();
+    f.render_widget(Clear, rect);
+    f.render_widget(
+        Paragraph::new(lines).block(
+            panel("REWIND · ⏎ undo this prompt and everything after (files too) · esc close")
+                .border_style(Style::default().fg(Theme::c().yellow))
+                .style(Style::default().bg(Theme::c().panel)),
+        ),
+        rect,
+    );
+}
+
 /// P5 rename popup: one line of text.
 pub fn render_rename(f: &mut Frame, area: Rect, app: &App) {
     let Some(text) = &app.rename else { return };
