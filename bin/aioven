@@ -16,6 +16,10 @@ build_tui() {
   fi
 }
 
+# headless: aioven -p "prompt" [run options] → aioven run (prints the answer, --format json streams events)
+case "$1" in
+  -p|--print) shift; exec bun run "$REPO/packages/opencode/src/index.ts" run "$@" ;;
+esac
 tui=0
 case "$1" in
   ""|-s|--session|-c|--continue|--attach|-m|--model|--agent|--prompt) tui=1 ;;

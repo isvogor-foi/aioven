@@ -6,6 +6,15 @@ Install from this checkout with `bin/aioven-install` (needs bun and Rust). It in
 
 A new session is created only when you send the first prompt, so starting and quitting leaves nothing behind.
 
+## Headless (CI)
+
+`aioven -p "prompt"` runs one prompt without the screen and prints the answer (same as `aioven run`). Options:
+- `--format json`: stream every event as JSON lines.
+- `--schema '<JSON Schema>'` (or a path to a schema file): the agent must answer with matching JSON, which is printed to stdout (exit 1 if it produces none). Example: `aioven -p "Did the tests pass?" --schema '{"type":"object","properties":{"pass":{"type":"boolean"}},"required":["pass"]}' </dev/null`.
+- `--dangerously-skip-permissions`: auto-approve permission requests.
+
+Piped stdin is added to the prompt, so in CI close it with `</dev/null` when there is nothing to pipe.
+
 ## Screen (Ratatui client, default)
 
 `aioven` starts the Ratatui client (`packages/tui-rs`); the old OpenTUI interface was removed. `aioven run "…"` (one-shot, scripts) and `aioven --mini` still use run mode.

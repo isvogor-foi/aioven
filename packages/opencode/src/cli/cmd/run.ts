@@ -177,6 +177,11 @@ export const RunCommand = effectCmd({
         default: "default",
         describe: "format: default (formatted) or json (raw JSON events)",
       })
+      .option("schema", {
+        type: "string",
+        describe:
+          "JSON Schema (a file path or inline JSON): the agent must answer with matching JSON, printed to stdout",
+      })
       .option("file", {
         alias: ["f"],
         type: "string",
@@ -861,12 +866,14 @@ export const RunCommand = effectCmd({
           }
 
           const model = pick(args.model)
+          const schema = args.schema ? await readSchema(args.schema) : undefined
           const result = await client.session.prompt({
             sessionID,
             agent,
             model,
             variant: args.variant,
             parts: [...files, { type: "text", text: message }],
+            ...(schema ? { format: { type: "json_schema" as const, schema } } : {}),
           })
           if (result.error) {
             if (!emit("error", { error: result.error })) UI.error(formatRunError(result.error))
@@ -874,6 +881,17 @@ export const RunCommand = effectCmd({
             return
           }
           await finish()
+          if (schema) {
+            const info = result.data?.info
+            const structured = info && "structured" in info ? info.structured : undefined
+            if (structured === undefined) {
+              process.exitCode = 1
+              if (!emit("error", { error: "no structured output" }))
+                UI.error("The model did not produce output matching --schema")
+              return
+            }
+            if (!emit("result", { structured })) process.stdout.write(JSON.stringify(structured, null, 2) + "\n")
+          }
           return
         }
 
@@ -993,6 +1011,7 @@ export async function runMini(input: MiniCommandInput) {
     model: input.model,
     agent: input.agent,
     format: "default",
+    schema: undefined,
     file: undefined,
     title: undefined,
     attach: input.attach,
@@ -1013,4 +1032,13 @@ export async function runMini(input: MiniCommandInput) {
     dangerouslySkipPermissions: false,
     demo: input.demo ?? false,
   })
+}
+
+/** `--schema`: a path to a JSON file, or the JSON itself. */
+async function readSchema(value: string): Promise<Record<string, unknown>> {
+  const text = value.trim().startsWith("{") ? value : await Bun.file(value).text()
+  const parsed: unknown = JSON.parse(text)
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed))
+    throw new Error("--schema must be a JSON object")
+  return parsed as Record<string, unknown>
 }
