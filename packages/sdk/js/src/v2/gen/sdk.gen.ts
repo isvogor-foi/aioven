@@ -133,11 +133,15 @@ import type {
   PathGetResponses,
   PermissionListErrors,
   PermissionListResponses,
+  PermissionModeErrors,
+  PermissionModeResponses,
   PermissionReplyErrors,
   PermissionReplyResponses,
   PermissionRespondErrors,
   PermissionRespondResponses,
   PermissionRuleset,
+  PermissionSetModeErrors,
+  PermissionSetModeResponses,
   PermissionV2Reply,
   PermissionV2Source,
   ProjectCommands,
@@ -3299,6 +3303,73 @@ export class Permission extends HeyApiClient {
       url: "/permission",
       ...options,
       ...params,
+    })
+  }
+
+  /**
+   * Get permission mode
+   *
+   * Get the project-wide permission mode (normal, ask, accept-edits, read-only).
+   */
+  public mode<ThrowOnError extends boolean = false>(
+    parameters?: {
+      directory?: string
+      workspace?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "query", key: "directory" },
+            { in: "query", key: "workspace" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).get<PermissionModeResponses, PermissionModeErrors, ThrowOnError>({
+      url: "/permission/mode",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * Set permission mode
+   *
+   * Set the project-wide permission mode. Modes tighten config and agent rules (accept-edits only lifts edit asks); none overrides a deny. Resets when the server restarts.
+   */
+  public setMode<ThrowOnError extends boolean = false>(
+    parameters?: {
+      directory?: string
+      workspace?: string
+      mode?: "normal" | "ask" | "accept-edits" | "read-only"
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "query", key: "directory" },
+            { in: "query", key: "workspace" },
+            { in: "body", key: "mode" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<PermissionSetModeResponses, PermissionSetModeErrors, ThrowOnError>({
+      url: "/permission/mode",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
     })
   }
 

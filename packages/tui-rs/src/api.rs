@@ -67,6 +67,14 @@ impl Api {
         let verb = if connect { "connect" } else { "disconnect" };
         self.post(&format!("/mcp/{}/{verb}", urlencoding(name)), json!({})).await.map(|_| ())
     }
+    /// project-wide permission mode: normal, ask, accept-edits, read-only
+    pub async fn permission_mode(&self) -> Result<String> {
+        let v: Value = self.get("/permission/mode").await?;
+        Ok(v.get("mode").and_then(|m| m.as_str()).unwrap_or("normal").to_string())
+    }
+    pub async fn set_permission_mode(&self, mode: &str) -> Result<()> {
+        self.post("/permission/mode", json!({ "mode": mode })).await.map(|_| ())
+    }
     pub async fn config(&self) -> Result<Value> {
         self.get("/config").await
     }

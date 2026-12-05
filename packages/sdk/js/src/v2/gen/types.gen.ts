@@ -9524,6 +9524,68 @@ export type PermissionListResponses = {
 
 export type PermissionListResponse = PermissionListResponses[keyof PermissionListResponses]
 
+export type PermissionModeData = {
+  body?: never
+  path?: never
+  query?: {
+    directory?: string
+    workspace?: string
+  }
+  url: "/permission/mode"
+}
+
+export type PermissionModeErrors = {
+  /**
+   * Bad request
+   */
+  400: BadRequestError
+}
+
+export type PermissionModeError = PermissionModeErrors[keyof PermissionModeErrors]
+
+export type PermissionModeResponses = {
+  /**
+   * Current permission mode
+   */
+  200: {
+    mode: "normal" | "ask" | "accept-edits" | "read-only"
+  }
+}
+
+export type PermissionModeResponse = PermissionModeResponses[keyof PermissionModeResponses]
+
+export type PermissionSetModeData = {
+  body?: {
+    mode: "normal" | "ask" | "accept-edits" | "read-only"
+  }
+  path?: never
+  query?: {
+    directory?: string
+    workspace?: string
+  }
+  url: "/permission/mode"
+}
+
+export type PermissionSetModeErrors = {
+  /**
+   * Bad request
+   */
+  400: BadRequestError
+}
+
+export type PermissionSetModeError = PermissionSetModeErrors[keyof PermissionSetModeErrors]
+
+export type PermissionSetModeResponses = {
+  /**
+   * Permission mode set
+   */
+  200: {
+    mode: "normal" | "ask" | "accept-edits" | "read-only"
+  }
+}
+
+export type PermissionSetModeResponse = PermissionSetModeResponses[keyof PermissionSetModeResponses]
+
 export type PermissionReplyData = {
   body?: {
     reply: "once" | "always" | "reject"

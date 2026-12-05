@@ -9,6 +9,7 @@ import { WorkspaceRoutingMiddleware, WorkspaceRoutingQuery } from "../middleware
 import { described } from "./metadata"
 
 const root = "/permission"
+const ModeBody = Schema.Struct({ mode: Schema.Literals(Permission.Modes) })
 const ReplyPayload = Schema.Struct({
   reply: PermissionV1.Reply,
   message: Schema.optional(Schema.String),
@@ -26,6 +27,28 @@ export const PermissionApi = HttpApi.make("permission")
             identifier: "permission.list",
             summary: "List pending permissions",
             description: "Get all pending permission requests across all sessions.",
+          }),
+        ),
+        HttpApiEndpoint.get("mode", `${root}/mode`, {
+          query: WorkspaceRoutingQuery,
+          success: described(ModeBody, "Current permission mode"),
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "permission.mode",
+            summary: "Get permission mode",
+            description: "Get the project-wide permission mode (normal, ask, accept-edits, read-only).",
+          }),
+        ),
+        HttpApiEndpoint.post("setMode", `${root}/mode`, {
+          query: WorkspaceRoutingQuery,
+          payload: ModeBody,
+          success: described(ModeBody, "Permission mode set"),
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "permission.setMode",
+            summary: "Set permission mode",
+            description:
+              "Set the project-wide permission mode. Modes tighten config and agent rules (accept-edits only lifts edit asks); none overrides a deny. Resets when the server restarts.",
           }),
         ),
         HttpApiEndpoint.post("reply", `${root}/:requestID/reply`, {

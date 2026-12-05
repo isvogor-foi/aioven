@@ -41,7 +41,7 @@ Priority: **P0** now, **P1** next, **P2** later. Size: **S** under a day, **M** 
 
 ### P0: safety and trust
 - [ ] **L** An OS sandbox for bash: bubblewrap or Landlock on Linux, Seatbelt on macOS. Allowlists for filesystem and network, and an excluded-commands list.
-- [ ] **M** Permission modes as one TUI switch: default, accept edits, plan (read-only), auto (classifier-approved), and don't ask.
+- [x] **M** Permission modes as one TUI switch (Ctrl+T `p`, Ctrl+P): normal, ask, accept-edits, read-only. Modes only tighten (accept-edits only lifts edit asks) and never override a deny. Not done: an `auto` mode with a classifier (needs a cheap judge model per call), and persisting the mode across restarts.
 - [ ] **M** User hooks in config, with no JS plugin needed. Shell or HTTP commands on `PreToolUse`, `PostToolUse`, `SessionStart`, `PreCompact` and `Stop`. A blocking exit code denies the action.
 - [ ] **M** A rewind picker: undo the code, the conversation, or both, at any turn. Snapshots plus undo and redo exist; this adds the per-turn UI.
 - [ ] **S** Mark tool, MCP and web output as untrusted in context, as a prompt-injection defence.

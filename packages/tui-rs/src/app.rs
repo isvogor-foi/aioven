@@ -61,6 +61,7 @@ pub enum NetMsg {
     Created(Session),
     Config(serde_json::Value),
     Skills(Vec<crate::types::Skill>),
+    Mode(String),
     Mcp { status: std::collections::HashMap<String, crate::types::McpState>, tools: std::collections::HashMap<String, Vec<String>> },
     Error(String),
 }
@@ -134,6 +135,8 @@ pub struct App {
     pub mcp: Option<(std::collections::HashMap<String, crate::types::McpState>, std::collections::HashMap<String, Vec<String>>)>,
     /// selection (MCP) / scroll (skills) on list pages
     pub list_sel: usize,
+    /// permission mode (server-side, project-wide)
+    pub perm_mode: String,
     pub connect: Option<Step>,
     pub connect_providers: Vec<connect::ProviderChoice>,
     connect_methods: std::collections::HashMap<String, Vec<connect::Method>>,
@@ -210,6 +213,7 @@ impl App {
             usage_year: 0,
             mcp: None,
             list_sel: 0,
+            perm_mode: "normal".into(),
             connect: None,
             connect_providers: Vec::new(),
             connect_methods: Default::default(),
@@ -375,6 +379,7 @@ impl App {
             models: &self.models,
             current_model: self.model.as_ref(),
             terse: &terse,
+            mode: &self.perm_mode,
             tiers: &tiers,
             has_session: !self.root.is_empty(),
             reverted: self.store.sessions.get(&self.root).is_some_and(|s| s.revert.is_some()),
@@ -508,6 +513,21 @@ impl App {
         }
     }
 
+    fn set_mode(&mut self, mode: String) {
+        self.perm_mode = mode.clone();
+        let about = crate::menu::MODES.iter().find(|(m, _)| *m == mode).map(|(_, a)| *a).unwrap_or("");
+        self.notice = Some(format!("permission mode: {mode} — {about}"));
+        let (api, tx) = (self.api.clone(), self.tx.clone());
+        tokio::spawn(async move {
+            if let Err(e) = api.set_permission_mode(&mode).await {
+                let _ = tx.send(NetMsg::Error(format!("permission mode: {e:#}")));
+            }
+            if let Ok(current) = api.permission_mode().await {
+                let _ = tx.send(NetMsg::Mode(current));
+            }
+        });
+    }
+
     pub fn load_mcp(&self) {
         let (api, tx) = (self.api.clone(), self.tx.clone());
         tokio::spawn(async move { send_mcp(&api, &tx).await });
@@ -591,6 +611,9 @@ impl App {
             }
             if let Ok(v) = api.variants().await {
                 let _ = tx.send(NetMsg::Variants(v));
+            }
+            if let Ok(mode) = api.permission_mode().await {
+                let _ = tx.send(NetMsg::Mode(mode));
             }
         });
     }
@@ -713,6 +736,7 @@ impl App {
             Item::Usage => self.update(Action::Usage),
             Item::Skills => self.update(Action::Skills),
             Item::Mcp => self.update(Action::Mcp),
+            Item::Mode(mode) => self.set_mode(mode),
             Item::Sessions => self.open_sessions(),
             Item::Cheatsheet => self.update(Action::Cheatsheet),
             Item::AgentModels => {
@@ -966,6 +990,7 @@ impl App {
                 }
             }
             NetMsg::Skills(list) => self.store.skills = list,
+            NetMsg::Mode(mode) => self.perm_mode = mode,
             NetMsg::Mcp { status, tools } => self.mcp = Some((status, tools)),
             NetMsg::Error(e) => self.notice = Some(e),
         }
@@ -1256,6 +1281,11 @@ impl App {
                 self.list_sel = self.list_sel.saturating_add_signed(d as isize).min(last);
             }
             Action::ListActivate => self.mcp_activate(),
+            Action::CycleMode => {
+                let modes = crate::menu::MODES.map(|(m, _)| m);
+                let next = modes.iter().position(|m| *m == self.perm_mode).map(|i| modes[(i + 1) % modes.len()]).unwrap_or("normal");
+                self.set_mode(next.to_string());
+            }
             Action::Editor => self.edit_request = Some(self.input_text()),
             Action::OpenMenu => {
                 self.menu_open = true;

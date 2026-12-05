@@ -36,6 +36,15 @@ export const permissionHandlers = HttpApiBuilder.group(InstanceHttpApi, "permiss
       return true
     })
 
-    return handlers.handle("list", list).handle("reply", reply)
+    const mode = Effect.fn("PermissionHttpApi.mode")(function* () {
+      return { mode: yield* svc.mode() }
+    })
+
+    const setMode = Effect.fn("PermissionHttpApi.setMode")(function* (ctx: { payload: { mode: Permission.Mode } }) {
+      yield* svc.setMode(ctx.payload.mode)
+      return { mode: ctx.payload.mode }
+    })
+
+    return handlers.handle("list", list).handle("mode", mode).handle("setMode", setMode).handle("reply", reply)
   }),
 )

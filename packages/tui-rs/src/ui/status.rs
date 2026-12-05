@@ -24,6 +24,8 @@ pub fn render(f: &mut Frame, area: Rect, app: &App) {
         }
         None => format!(" {} {tier} {model}", app.agent),
     };
+    // a non-default permission mode is always visible
+    let left = if app.perm_mode == "normal" { left } else { format!("{left} [{}]", app.perm_mode) };
     // most important first; drop from the end until the line fits
     let all = ["⏎ send", "ctrl+j newline", "ctrl+t tabs", "F1 keys", "ctrl+p menu", "/ skills"];
     let room_for_hints = (area.width as usize).saturating_sub(left.chars().count() + 4);
@@ -41,7 +43,7 @@ pub fn render(f: &mut Frame, area: Rect, app: &App) {
         _ => None,
     };
     // T43: while Ctrl+T waits for its second key, say which keys are possible
-    let leader = app.leader.then(|| "tab: 0-9 agent · g blueprint · u usage · s used skill · k skills · m mcp · c chat · f focus · ? keys".to_string());
+    let leader = app.leader.then(|| "tab: 0-9 agent · g blueprint · u usage · s used skill · k skills · m mcp · p mode · c chat · f focus · ? keys".to_string());
     let notice = leader.or(app.notice.clone()).or(retry).unwrap_or_default();
     let room = (area.width as usize).saturating_sub(left.chars().count() + hints.chars().count() + 3);
     let notice: String = notice.chars().take(room).collect();

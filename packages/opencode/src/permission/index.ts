@@ -20,10 +20,32 @@ export interface Interface {
   readonly grant: (sessionID: string, grant: Grant) => Effect.Effect<void>
   readonly grants: (sessionID: string) => Effect.Effect<Grant>
   readonly clearGrant: (sessionID: string) => Effect.Effect<void>
+  /** deny rules from the mode and the session's skill grant; they hide tools from the model */
+  readonly hidden: (sessionID: string) => Effect.Effect<PermissionV1.Ruleset>
+  /** project-wide permission mode (in memory; resets when the server restarts) */
+  readonly mode: () => Effect.Effect<Mode>
+  readonly setMode: (mode: Mode) => Effect.Effect<void>
 }
 
 export type Grant = { readonly allow: PermissionV1.Ruleset; readonly restrict: PermissionV1.Ruleset }
 export const emptyGrant: Grant = { allow: [], restrict: [] }
+
+/**
+ * Permission modes layer on top of config and agent rules like a skill grant: `restrict` can turn an allow into ask
+ * or deny, `allow` can only turn an ask into allow. No mode re-enables what an agent (e.g. recipe) denies.
+ */
+export const Modes = ["normal", "ask", "accept-edits", "read-only"] as const
+export type Mode = (typeof Modes)[number]
+const rule = (permission: string, action: PermissionV1.Rule["action"]) => ({ permission, pattern: "*", action })
+export const MODES: Record<Mode, Grant> = {
+  normal: emptyGrant,
+  ask: {
+    allow: [],
+    restrict: ["edit", "bash", "webfetch", "websearch"].map((permission) => rule(permission, "ask")),
+  },
+  "accept-edits": { allow: [rule("edit", "allow")], restrict: [] },
+  "read-only": { allow: [], restrict: [rule("edit", "deny"), rule("bash", "ask")] },
+}
 
 interface PendingEntry {
   info: PermissionV1.Request
@@ -34,6 +56,7 @@ interface State {
   pending: Map<PermissionV1.ID, PendingEntry>
   approved: PermissionV1.Rule[]
   grants: Map<string, Grant>
+  mode: Mode
 }
 
 export function evaluate(permission: string, pattern: string, ...rulesets: PermissionV1.Ruleset[]): PermissionV1.Rule {
@@ -61,6 +84,7 @@ const layer = Layer.effect(
           pending: new Map<PermissionV1.ID, PendingEntry>(),
           approved: [],
           grants: new Map<string, Grant>(),
+          mode: "normal" as Mode,
         }
 
         yield* Effect.addFinalizer(() =>
@@ -77,19 +101,15 @@ const layer = Layer.effect(
     )
 
     const ask = Effect.fn("Permission.ask")(function* (input: PermissionV1.AskInput) {
-      const { approved, pending, grants } = yield* InstanceState.get(state)
+      const data = yield* InstanceState.get(state)
+      const { pending } = data
       const { ruleset, ...request } = input
-      const grant = grants.get(request.sessionID) ?? emptyGrant
+      const layers = [MODES[data.mode], data.grants.get(request.sessionID) ?? emptyGrant]
       let needsAsk = false
 
       for (const pattern of request.patterns) {
-        const base = evaluate(request.permission, pattern, ruleset, approved)
-        const rule =
-          base.action === "deny" || evaluate(request.permission, pattern, grant.restrict).action === "deny"
-            ? { ...base, action: "deny" as const }
-            : base.action === "ask" && evaluate(request.permission, pattern, grant.allow).action === "allow"
-              ? { ...base, action: "allow" as const }
-              : base
+        const base = evaluate(request.permission, pattern, ruleset)
+        const rule = { ...base, action: layered(base.action, request.permission, pattern, layers, data.approved) }
         yield* Effect.logInfo("evaluated", { permission: request.permission, pattern, action: rule })
         if (rule.action === "deny") {
           return yield* new PermissionV1.DeniedError({
@@ -200,6 +220,16 @@ const layer = Layer.effect(
         InstanceState.get(state).pipe(Effect.map((data) => data.grants.get(sessionID) ?? emptyGrant)),
       clearGrant: (sessionID) =>
         InstanceState.get(state).pipe(Effect.map((data) => void data.grants.delete(sessionID))),
+      hidden: (sessionID) =>
+        InstanceState.get(state).pipe(
+          Effect.map((data) =>
+            [MODES[data.mode], data.grants.get(sessionID) ?? emptyGrant]
+              .flatMap((layer) => layer.restrict)
+              .filter((rule) => rule.action === "deny"),
+          ),
+        ),
+      mode: () => InstanceState.get(state).pipe(Effect.map((data) => data.mode)),
+      setMode: (mode) => InstanceState.get(state).pipe(Effect.map((data) => void (data.mode = mode))),
     })
   }),
 )
@@ -228,6 +258,27 @@ export function fromConfig(permission: ConfigPermissionV1.Info) {
 
 export function merge(...rulesets: PermissionV1.Ruleset[]): PermissionV1.Rule[] {
   return rulesets.flat()
+}
+
+/** Tighten by every layer's restrictions, then lift an ask by an always-approval or any layer's allow. */
+function layered(
+  base: PermissionV1.Rule["action"],
+  permission: string,
+  pattern: string,
+  layers: ReadonlyArray<Grant>,
+  approved: PermissionV1.Ruleset,
+) {
+  const matched = (rules: PermissionV1.Ruleset) =>
+    rules.findLast((rule) => Wildcard.match(permission, rule.permission) && Wildcard.match(pattern, rule.pattern))
+  const tightened = layers.reduce<PermissionV1.Rule["action"]>((action, layer) => {
+    const restriction = matched(layer.restrict)?.action
+    if (action === "deny" || restriction === "deny") return "deny"
+    if (restriction === "ask") return "ask"
+    return action
+  }, base)
+  if (tightened !== "ask") return tightened
+  const lifted = [approved, ...layers.map((layer) => layer.allow)].some((rules) => matched(rules)?.action === "allow")
+  return lifted ? "allow" : "ask"
 }
 
 export function disabled(tools: string[], ruleset: PermissionV1.Ruleset): Set<string> {

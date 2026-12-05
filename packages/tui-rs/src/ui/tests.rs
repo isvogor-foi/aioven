@@ -234,3 +234,17 @@ fn mcp_page_shows_status_tools_and_playwright_preset() {
     a.update(Action::ListMove(5));
     assert_eq!(a.list_sel, 2, "clamped to the preset row");
 }
+
+#[tokio::test]
+async fn permission_mode_cycles_and_shows_in_status() {
+    let mut a = app(Some(session("ses_1")));
+    assert!(!screen(&mut a, 160, 30).lines().last().unwrap().contains("[ask]"));
+    a.update(Action::CycleMode);
+    assert_eq!(a.perm_mode, "ask");
+    let s = screen(&mut a, 160, 30);
+    assert!(s.lines().last().unwrap().contains("[ask]"), "{s}");
+    for _ in 0..3 {
+        a.update(Action::CycleMode);
+    }
+    assert_eq!(a.perm_mode, "normal");
+}

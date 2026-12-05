@@ -82,6 +82,8 @@ pub enum Action {
     Skills,
     /// MCP servers page
     Mcp,
+    /// next permission mode (normal → ask → accept-edits → read-only)
+    CycleMode,
     /// list pages: move the selection / act on it
     ListMove(i32),
     ListActivate,
@@ -127,6 +129,7 @@ pub const CHEATSHEET: &[(&str, &[(&str, &str)])] = &[
         ("Ctrl+T then 0–9", "agent tab (0 = main)"),
         ("Ctrl+T then g / u / s / c / f", "blueprint / usage / used skill / chat / focus"),
         ("Ctrl+T then k / m", "all skills + session tree / MCP servers"),
+        ("Ctrl+T then p", "permission mode: normal → ask → accept-edits → read-only"),
         ("Ctrl+N", "next tab (agents → blueprint → usage)"),
         ("Ctrl+G · Ctrl+U · Alt+0–9", "same, where the terminal supports them"),
         ("Esc", "back to chat"),
@@ -208,6 +211,7 @@ pub fn map_key(key: KeyEvent, ctx: &KeyContext) -> Option<Action> {
             KeyCode::Char('f') => Action::FocusNext,
             KeyCode::Char('k') => Action::Skills,
             KeyCode::Char('m') => Action::Mcp,
+            KeyCode::Char('p') => Action::CycleMode,
             KeyCode::Char('?') | KeyCode::Char('h') => Action::Cheatsheet,
             _ => Action::LeaderCancel,
         });
@@ -407,6 +411,7 @@ mod tests {
         assert_eq!(map_key(k(KeyCode::Char('f'), KeyModifiers::NONE), &leader), Some(Action::FocusNext));
         assert_eq!(map_key(k(KeyCode::Char('k'), KeyModifiers::NONE), &leader), Some(Action::Skills));
         assert_eq!(map_key(k(KeyCode::Char('m'), KeyModifiers::NONE), &leader), Some(Action::Mcp));
+        assert_eq!(map_key(k(KeyCode::Char('p'), KeyModifiers::NONE), &leader), Some(Action::CycleMode));
         let list = KeyContext { in_chat: false, list: true, ..CHAT };
         assert_eq!(map_key(k(KeyCode::Down, KeyModifiers::NONE), &list), Some(Action::ListMove(1)));
         assert_eq!(map_key(k(KeyCode::Enter, KeyModifiers::NONE), &list), Some(Action::ListActivate));

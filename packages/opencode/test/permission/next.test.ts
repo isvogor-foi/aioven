@@ -633,6 +633,46 @@ it.instance(
 )
 
 it.instance(
+  "permission modes tighten config rules and never override a deny",
+  () =>
+    Effect.gen(function* () {
+      const permission = yield* Permission.Service
+      const sessionID = SessionID.make("session_mode")
+      const request = (perm: string, ruleset: PermissionV1.Ruleset) => ({
+        sessionID,
+        permission: perm,
+        patterns: ["x"],
+        metadata: {},
+        always: [],
+        ruleset,
+      })
+      const allowAll = [{ permission: "*", pattern: "*", action: "allow" as const }]
+      const recipe = [...allowAll, { permission: "edit", pattern: "*", action: "deny" as const }]
+      const askEdits = [...allowAll, { permission: "edit", pattern: "*", action: "ask" as const }]
+
+      expect(yield* permission.mode()).toBe("normal")
+      yield* permission.setMode("read-only")
+      expect(yield* fail(ask(request("edit", allowAll)))).toBeInstanceOf(PermissionV1.DeniedError)
+      expect(yield* permission.hidden(sessionID)).toEqual([{ permission: "edit", pattern: "*", action: "deny" }])
+      expect(yield* ask(request("read", allowAll))).toBeUndefined()
+
+      yield* permission.setMode("accept-edits")
+      expect(yield* ask(request("edit", askEdits))).toBeUndefined()
+      // an agent deny (recipe / plan mode) wins over accept-edits
+      expect(yield* fail(ask(request("edit", recipe)))).toBeInstanceOf(PermissionV1.DeniedError)
+
+      yield* permission.setMode("ask")
+      const pending = yield* ask(request("bash", allowAll)).pipe(Effect.forkScoped)
+      expect(yield* waitForPending(1)).toHaveLength(1)
+      expect(yield* permission.hidden(sessionID)).toEqual([])
+      yield* rejectAll()
+      yield* Fiber.await(pending)
+      yield* permission.setMode("normal")
+    }),
+  { git: true },
+)
+
+it.instance(
   "ask - stays pending when action is ask",
   () =>
     Effect.gen(function* () {

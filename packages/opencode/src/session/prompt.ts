@@ -1312,7 +1312,7 @@ const layer = Layer.effect(
               user: lastUser,
               agent,
               // a running skill's disallowed-tools hide those tools too
-              permission: [...(session.permission ?? []), ...(yield* permission.grants(sessionID)).restrict],
+              permission: [...(session.permission ?? []), ...(yield* permission.hidden(sessionID))],
               sessionID,
               parentSessionID: session.parentID,
               system,

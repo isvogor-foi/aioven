@@ -23,6 +23,7 @@ pub enum Item {
     AgentModels,
     Cheatsheet,
     Terse(String),
+    Mode(String),
     TierModel { tier: String, provider: String, model: String },
     Quit,
 }
@@ -35,6 +36,8 @@ pub struct Context<'a> {
     pub current_model: Option<&'a (String, String)>,
     /// current caveman level (aioven.terse; default ultra)
     pub terse: &'a str,
+    /// permission mode
+    pub mode: &'a str,
     /// current tier models "provider/model" by tier name
     pub tiers: &'a [(String, String)],
     /// a session exists (P8: none until the first prompt)
@@ -47,6 +50,13 @@ pub struct Context<'a> {
     /// P15: active theme name
     pub theme: &'a str,
 }
+
+pub const MODES: [(&str, &str); 4] = [
+    ("normal", "your config as is"),
+    ("ask", "ask before edits, bash and web"),
+    ("accept-edits", "edits that would ask go ahead"),
+    ("read-only", "no edits, bash asks"),
+];
 
 pub fn items(ctx: &Context) -> Vec<(String, Item)> {
     let mut out = vec![
@@ -87,6 +97,10 @@ pub fn items(ctx: &Context) -> Vec<(String, Item)> {
     for name in crate::ui::THEMES {
         let mark = if ctx.theme == name { "  ✓" } else { "" };
         out.push((format!("Theme: {name}{mark}"), Item::Theme(name.into())));
+    }
+    for (mode, about) in MODES {
+        let mark = if ctx.mode == mode { "  ✓" } else { "" };
+        out.push((format!("Permission mode: {mode} — {about}{mark}"), Item::Mode(mode.into())));
     }
     for level in ["ultra", "full", "lite", "off"] {
         let mark = if ctx.terse == level { "  ✓" } else { "" };
@@ -141,6 +155,7 @@ mod tests {
             models: &models,
             current_model: Some(&current),
             terse: "ultra",
+            mode: "normal",
             tiers: &tiers,
             has_session: true,
             reverted: false,
