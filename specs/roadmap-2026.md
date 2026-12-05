@@ -50,7 +50,7 @@ Priority: **P0** now, **P1** next, **P2** later. Size: **S** under a day, **M** 
 - [ ] **M** MCP tool search: send names only, and the schema on demand. This is the biggest win now that Playwright adds 25 tools.
 - [ ] **M** Path-scoped rules (`.claude/rules/*.md` with `paths:`) that load when matching files are touched.
 - [ ] **M** Auto memory: agent-written notes with an index, plus a memory page in the TUI.
-- [ ] **S** Trim large tool output: keep it out of context with a retrieval handle. **check** what `tool-output-store` already does.
+- [x] **S** Trim large tool output: already there (legacy `tool/truncate.ts` and V2 `ToolOutputStore` cap output at 2,000 lines / 50 KB and save the full text to a file the agent can read).
 - [ ] **M** Compaction:
   - keep the recipe, todos and blueprint across a compaction;
   - idle compaction;
@@ -59,7 +59,7 @@ Priority: **P0** now, **P1** next, **P2** later. Size: **S** under a day, **M** 
 
 ### P1: verification loop
 - [ ] **M** A taster quality gate: run tests and typecheck on Stop before the agent declares done, with the failures fed back.
-- [ ] **S** Feed LSP diagnostics back after each edit and show them in the TUI. **check** whether legacy `lsp` is on by default.
+- [x] **S** Feed LSP diagnostics back after each edit: already there (edit/write append LSP diagnostics to the tool result). The explicit `lsp` tool stays behind `experimentalLspTool`.
 - [ ] **M** `/goal`: keep working until an evaluator (small tier) confirms the condition, capped by the budget.
 - [ ] **M** A ship flow: conventional commit, `gh pr create`, and a CI watch that auto-fixes failures (like `/ship` and `/steward`).
 
@@ -79,7 +79,7 @@ Priority: **P0** now, **P1** next, **P2** later. Size: **S** under a day, **M** 
   - more presets (GitHub, Context7, Postgres);
   - a persistent enable toggle.
 - [ ] **S** A per-skill enable toggle on the skills page.
-- [ ] **S** Cost in dollars per session, skill and tier, plus budget alerts. **check** the existing budget panel.
+- [ ] **S** Cost in dollars per session, skill and tier. Token budgets per agent are already shown and coloured (R11); dollars only appear on the usage page.
 - [ ] **S** Desktop notification or terminal bell when the agent needs input or finishes.
 - [ ] **S** A configurable status line.
 - [ ] **S** Paste images, and @-mention folders and URLs.
@@ -89,7 +89,7 @@ Priority: **P0** now, **P1** next, **P2** later. Size: **S** under a day, **M** 
 - [ ] **M** Headless mode: `aioven -p`, a JSON-schema output, and stream-json, for CI.
 - [ ] **M** A GitHub Action built on headless mode.
 - [ ] **S** Import Claude Code `settings.json` permissions and hooks (AGENTS.md and CLAUDE.md are already read).
-- [ ] **S** Editor integration through ACP. **check** the state of `opencode/src/acp`.
+- [x] **S** Editor integration through ACP: already there (`opencode acp`).
 
 ### P2: engineering health
 - [ ] **S** Fix the flaky `httpapi-listen` tests and the 5 s timeouts under load.
