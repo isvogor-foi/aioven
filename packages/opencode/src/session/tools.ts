@@ -1,3 +1,4 @@
+import { AIOven } from "@/aioven"
 import { Agent } from "@/agent/agent"
 import { SessionV1 } from "@opencode-ai/core/v1/session"
 import { Provider } from "@/provider/provider"
@@ -480,7 +481,7 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
           const output = {
             title: "",
             metadata,
-            output: truncated.content,
+            output: AIOven.untrusted(`mcp:${key}`, truncated.content),
             attachments: attachments.map((attachment) => ({
               ...attachment,
               id: PartID.ascending(),

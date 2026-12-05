@@ -44,7 +44,7 @@ Priority: **P0** now, **P1** next, **P2** later. Size: **S** under a day, **M** 
 - [x] **M** Permission modes as one TUI switch (Ctrl+T `p`, Ctrl+P): normal, ask, accept-edits, read-only. Modes only tighten (accept-edits only lifts edit asks) and never override a deny. Not done: an `auto` mode with a classifier (needs a cheap judge model per call), and persisting the mode across restarts.
 - [x] **M** User hooks in config (`aioven.hooks`), with no JS plugin needed: `PreToolUse`, `PostToolUse` and `Stop`, Claude Code exit-code semantics. Not done: `SessionStart`, `PreCompact`, HTTP hooks.
 - [x] **M** A rewind picker (Ctrl+T `r`, Ctrl+P): undo any prompt and everything after, files and conversation together. Not done: rewinding code only or conversation only (the legacy revert API does both).
-- [ ] **S** Mark tool, MCP and web output as untrusted in context, as a prompt-injection defence.
+- [x] **S** Web fetch, web search and MCP output are wrapped in `<untrusted_content source=…>` (forged closing tags neutralised), and every agent's system prompt says to treat it as data.
 
 ### P1: context engineering
 - [x] **M** MCP tool search: above `aioven.mcpToolSearch` MCP tools (default 15), the model gets `mcp_tool_search`, and matches load on demand for the rest of the session (recorded in the call's metadata, so it survives reloads).

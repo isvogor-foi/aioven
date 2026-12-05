@@ -1,3 +1,4 @@
+import { AIOven } from "@/aioven"
 import { Effect, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/unstable/http"
 import { Parser } from "htmlparser2"
@@ -131,24 +132,24 @@ export const WebFetchTool = Tool.define(
               if (contentType.includes("text/html")) {
                 const markdown = convertHTMLToMarkdown(content)
                 return {
-                  output: markdown,
+                  output: AIOven.untrusted(params.url, markdown),
                   title,
                   metadata: {},
                 }
               }
-              return { output: content, title, metadata: {} }
+              return { output: AIOven.untrusted(params.url, content), title, metadata: {} }
 
             case "text":
               if (contentType.includes("text/html")) {
-                return { output: extractTextFromHTML(content), title, metadata: {} }
+                return { output: AIOven.untrusted(params.url, extractTextFromHTML(content)), title, metadata: {} }
               }
-              return { output: content, title, metadata: {} }
+              return { output: AIOven.untrusted(params.url, content), title, metadata: {} }
 
             case "html":
-              return { output: content, title, metadata: {} }
+              return { output: AIOven.untrusted(params.url, content), title, metadata: {} }
 
             default:
-              return { output: content, title, metadata: {} }
+              return { output: AIOven.untrusted(params.url, content), title, metadata: {} }
           }
         }).pipe(Effect.orDie),
     }

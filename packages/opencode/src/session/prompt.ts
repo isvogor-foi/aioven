@@ -1388,6 +1388,7 @@ const layer = Layer.effect(
             const system = [
               ...(terse ? [terse] : []),
               ...(cbse ? [cbse] : []),
+              AIOven.UNTRUSTED_RULE,
               ...env,
               ...instructions,
               ...(mcpInstructions ? [mcpInstructions] : []),
