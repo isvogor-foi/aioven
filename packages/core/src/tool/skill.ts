@@ -6,6 +6,7 @@ import { Effect, Layer, Schema } from "effect"
 import { makeLocationNode } from "../effect/app-node"
 import { FSUtil } from "../fs-util"
 import { SkillV2 } from "../skill"
+import { SkillFrontmatter } from "../skill/frontmatter"
 import { PermissionV2 } from "../permission"
 import { ToolRegistry } from "./registry"
 import { Tool } from "./tool"
@@ -69,8 +70,13 @@ const layer = Layer.effectDiscard(
           toModelOutput: ({ output }) => [{ type: "text", text: output.output }],
           execute: (input, context) =>
             Effect.gen(function* () {
-              const current = yield* skills.list()
-              const skill = current.find((skill) => skill.name === input.name)
+              // permission is asserted below; here only hide slash-only and incompatible skills
+              const skill = (yield* skills.list()).find(
+                (skill) =>
+                  skill.name === input.name &&
+                  skill.modelInvocable !== false &&
+                  SkillFrontmatter.incompatible(skill) === undefined,
+              )
               if (!skill) return yield* unableToLoad(input.name)
               return yield* Effect.gen(function* () {
                 yield* permission.assert({

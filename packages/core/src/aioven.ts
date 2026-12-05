@@ -1,6 +1,7 @@
 export * as AIOvenDefaults from "./aioven"
 
 export type Tier = "small" | "medium" | "large"
+export const TIERS: readonly Tier[] = ["small", "medium", "large"]
 
 // Smallest tier that is good enough for each agent; budgets are soft (panel colour only).
 export const AGENTS: Record<string, { tier: Tier; budget: number }> = {
@@ -41,3 +42,12 @@ export function tier(
 
 // Skills the user removed; synced from Claude.ai, so excluded instead of deleted.
 export const EXCLUDED_SKILLS: readonly string[] = ["morning", "import-memory"]
+
+// Hosts named in a skill's `compatibility` that AIOven is not: skills that need them are hidden (lowercase).
+export const FOREIGN_HOSTS: readonly string[] = [
+  "cowork",
+  "claude desktop app",
+  "claude in chrome",
+  "cloud sessions only",
+  "claude.ai sessions",
+]

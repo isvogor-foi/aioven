@@ -2535,6 +2535,23 @@ export type SkillsListOutput = {
     readonly slash?: boolean
     readonly location: string
     readonly content: string
+    readonly whenToUse?: string
+    readonly argumentHint?: string
+    readonly arguments?: ReadonlyArray<string>
+    readonly modelInvocable?: boolean
+    readonly allowedTools?: ReadonlyArray<string>
+    readonly disallowedTools?: ReadonlyArray<string>
+    readonly model?: string
+    readonly effort?: string
+    readonly context?: "fork"
+    readonly agent?: string
+    readonly background?: boolean
+    readonly paths?: ReadonlyArray<string>
+    readonly compatibility?: string
+    readonly skills?: ReadonlyArray<string>
+    readonly tier?: "small" | "medium" | "large"
+    readonly budget?: number | "Infinity" | "-Infinity" | "NaN"
+    readonly requiresTools?: ReadonlyArray<string>
   }>
 }
 

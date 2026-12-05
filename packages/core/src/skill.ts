@@ -10,6 +10,7 @@ import { FSUtil } from "./fs-util"
 import { PermissionV2 } from "./permission"
 import { AbsolutePath } from "./schema"
 import { SkillDiscovery } from "./skill/discovery"
+import { SkillFrontmatter } from "./skill/frontmatter"
 import { State } from "./state"
 
 export const DirectorySource = Skill.DirectorySource
@@ -29,6 +30,12 @@ export type Info = Skill.Info
 
 export const available = (skills: ReadonlyArray<Info>, agent: AgentV2.Info) =>
   skills.filter((skill) => PermissionV2.evaluate("skill", skill.name, agent.permissions).effect !== "deny")
+
+/** Skills the model may see and load: permitted, compatible with this host, and not slash-only. */
+export const invocable = (skills: ReadonlyArray<Info>, agent: AgentV2.Info) =>
+  available(skills, agent).filter(
+    (skill) => skill.modelInvocable !== false && SkillFrontmatter.incompatible(skill) === undefined,
+  )
 
 const Frontmatter = Schema.Struct({
   name: Schema.String.pipe(Schema.optional),
@@ -93,9 +100,9 @@ const layer = Layer.effect(
                 : undefined
           if (!name) continue
           skills.push({
+            ...SkillFrontmatter.parse(markdown.data),
             name,
             description: frontmatter.description,
-            slash: frontmatter.slash,
             location: AbsolutePath.make(filepath),
             content: markdown.content,
           })

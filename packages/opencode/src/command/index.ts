@@ -131,8 +131,9 @@ const layer = Layer.effect(
         }
       }
 
+      // skills win a name clash with commands (as in Claude Code); hidden ones never reach the slash menu
       for (const item of yield* skill.all()) {
-        if (commands[item.name]) continue
+        if (item.incompatible || item.slash === false) continue
         const dir = item.location === "<built-in>" ? undefined : path.dirname(item.location)
         commands[item.name] = {
           name: item.name,

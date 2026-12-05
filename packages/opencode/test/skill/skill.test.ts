@@ -91,6 +91,39 @@ describe("skill", () => {
     }),
   )
 
+  it.live("reads Claude Code frontmatter and hides host-specific or slash-only skills from the model", () =>
+    provideTmpdirInstance(
+      (dir) =>
+        Effect.gen(function* () {
+          const write = (name: string, front: string) =>
+            Bun.write(
+              path.join(dir, ".opencode", "skill", name, "SKILL.md"),
+              `---\nname: ${name}\ndescription: ${name} skill\n${front}\n---\n# ${name}\n`,
+            )
+          yield* Effect.promise(() =>
+            Promise.all([
+              write("review", "context: fork\ntier: small\nallowed-tools: Bash(git diff *), Read"),
+              write("browser", 'compatibility: "Cowork in the Claude desktop app"'),
+              write("deploy", "disable-model-invocation: true"),
+            ]),
+          )
+
+          const skill = yield* Skill.Service
+          const all = yield* skill.all()
+          expect(all.find((x) => x.name === "review")).toMatchObject({
+            context: "fork",
+            tier: "small",
+            allowedTools: ["Bash(git diff *)", "Read"],
+          })
+          expect(all.find((x) => x.name === "browser")?.incompatible).toBe("needs cowork")
+          expect((yield* skill.available()).map((x) => x.name).filter((n) => ["review", "browser", "deploy"].includes(n))).toEqual([
+            "review",
+          ])
+        }),
+      { git: true },
+    ),
+  )
+
   it.live("discovers skills from .opencode/skill/ directory", () =>
     provideTmpdirInstance(
       (dir) =>

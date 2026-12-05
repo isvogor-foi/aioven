@@ -23,6 +23,8 @@ export const SkillTool = Tool.define(
           const info = yield* skill
             .require(params.name)
             .pipe(Effect.catchTag("Skill.NotFoundError", (error) => Effect.die(new Error(error.message))))
+          if (info.modelInvocable === false) return yield* Effect.die(new Error(`Skill "${info.name}" can only be run by the user (/${info.name})`))
+          if (info.incompatible) return yield* Effect.die(new Error(`Skill "${info.name}" cannot run here: ${info.incompatible}`))
 
           yield* ctx.ask({
             permission: "skill",

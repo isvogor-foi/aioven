@@ -29,6 +29,14 @@ import type {
   EventTuiPromptAppend,
   EventTuiSessionSelect,
   EventTuiToastShow,
+  ExperimentalAiovenAgentsErrors,
+  ExperimentalAiovenAgentsResponses,
+  ExperimentalAiovenDiffErrors,
+  ExperimentalAiovenDiffResponses,
+  ExperimentalAiovenRecipeErrors,
+  ExperimentalAiovenRecipeResponses,
+  ExperimentalAiovenUsageErrors,
+  ExperimentalAiovenUsageResponses,
   ExperimentalCapabilitiesGetErrors,
   ExperimentalCapabilitiesGetResponses,
   ExperimentalConsoleGetErrors,
@@ -693,6 +701,150 @@ export class Capabilities extends HeyApiClient {
   }
 }
 
+export class Aioven extends HeyApiClient {
+  /**
+   * AIOven usage
+   *
+   * Token usage and cost per local day across all sessions (AIOven usage page).
+   */
+  public usage<ThrowOnError extends boolean = false>(
+    parameters?: {
+      directory?: string
+      workspace?: string
+      from?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "query", key: "directory" },
+            { in: "query", key: "workspace" },
+            { in: "query", key: "from" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).get<
+      ExperimentalAiovenUsageResponses,
+      ExperimentalAiovenUsageErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/aioven/usage",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * AIOven session diff
+   *
+   * Diff of every file changed in the session, from its first snapshot to its last (AIOven blueprint).
+   */
+  public diff<ThrowOnError extends boolean = false>(
+    parameters: {
+      sessionID: string
+      directory?: string
+      workspace?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "sessionID" },
+            { in: "query", key: "directory" },
+            { in: "query", key: "workspace" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).get<
+      ExperimentalAiovenDiffResponses,
+      ExperimentalAiovenDiffErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/aioven/session/{sessionID}/diff",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * AIOven agents
+   *
+   * The AIOven agents with recommended size, chosen size and resolved model.
+   */
+  public agents<ThrowOnError extends boolean = false>(
+    parameters?: {
+      directory?: string
+      workspace?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "query", key: "directory" },
+            { in: "query", key: "workspace" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).get<
+      ExperimentalAiovenAgentsResponses,
+      ExperimentalAiovenAgentsErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/aioven/agents",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * AIOven session recipe
+   *
+   * Path of the session's recipe file (inside the project for git repos, else in the data dir) and its content when it exists.
+   */
+  public recipe<ThrowOnError extends boolean = false>(
+    parameters: {
+      sessionID: string
+      directory?: string
+      workspace?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "sessionID" },
+            { in: "query", key: "directory" },
+            { in: "query", key: "workspace" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).get<
+      ExperimentalAiovenRecipeResponses,
+      ExperimentalAiovenRecipeErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/aioven/session/{sessionID}/recipe",
+      ...options,
+      ...params,
+    })
+  }
+}
+
 export class Console extends HeyApiClient {
   /**
    * Get active Console provider metadata
@@ -1249,6 +1401,11 @@ export class Experimental extends HeyApiClient {
   private _capabilities?: Capabilities
   get capabilities(): Capabilities {
     return (this._capabilities ??= new Capabilities({ client: this.client }))
+  }
+
+  private _aioven?: Aioven
+  get aioven(): Aioven {
+    return (this._aioven ??= new Aioven({ client: this.client }))
   }
 
   private _console?: Console

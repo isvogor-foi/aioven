@@ -1904,6 +1904,7 @@ export type Config = {
   skills?: {
     paths?: Array<string>
     urls?: Array<string>
+    exclude?: Array<string>
   }
   references?: {
     [key: string]: string | ConfigV2ReferenceGit | ConfigV2ReferenceLocal
@@ -2021,6 +2022,22 @@ export type Config = {
     preserve_recent_tokens?: number
     reserved?: number
   }
+  aioven?: {
+    tiers?: {
+      small?: string
+      medium?: string
+      large?: string
+    }
+    terse?: "off" | "lite" | "full" | "ultra"
+    theme?: string
+    agents?: {
+      [key: string]: {
+        tier?: "small" | "medium" | "large"
+        model?: string
+        budget?: number
+      }
+    }
+  }
   experimental?: {
     disable_paste_summary?: boolean
     batch_tool?: boolean
@@ -2131,6 +2148,36 @@ export type Provider = {
 
 export type ExperimentalCapabilities = {
   backgroundSubagents: boolean
+}
+
+export type AiOvenUsageDay = {
+  day: string
+  input: number
+  output: number
+  reasoning: number
+  cacheRead: number
+  cacheWrite: number
+  cost: number
+  messages: number
+}
+
+export type AiOvenUsage = {
+  first?: string
+  days: Array<AiOvenUsageDay>
+}
+
+export type AiOvenAgentModel = {
+  name: string
+  mode: "primary" | "subagent"
+  recommended: "small" | "medium" | "large"
+  tier: "small" | "medium" | "large"
+  model?: string
+  source: "agent" | "tier" | "default"
+}
+
+export type AiOvenRecipe = {
+  path: string
+  content?: string
 }
 
 export type ConsoleState = {
@@ -5022,6 +5069,23 @@ export type SkillV2Info = {
   slash?: boolean
   location: string
   content: string
+  whenToUse?: string
+  argumentHint?: string
+  arguments?: Array<string>
+  modelInvocable?: boolean
+  allowedTools?: Array<string>
+  disallowedTools?: Array<string>
+  model?: string
+  effort?: string
+  context?: "fork"
+  agent?: string
+  background?: boolean
+  paths?: Array<string>
+  compatibility?: string
+  skills?: Array<string>
+  tier?: "small" | "medium" | "large"
+  budget?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+  requiresTools?: Array<string>
 }
 
 export type ModelsDevRefreshed = {
@@ -7084,9 +7148,34 @@ export type SkillV2UrlSource = {
   url: string
 }
 
+export type SkillV2Info1 = {
+  name: string
+  description?: string
+  slash?: boolean
+  location: string
+  content: string
+  whenToUse?: string
+  argumentHint?: string
+  arguments?: Array<string>
+  modelInvocable?: boolean
+  allowedTools?: Array<string>
+  disallowedTools?: Array<string>
+  model?: string
+  effort?: string
+  context?: "fork"
+  agent?: string
+  background?: boolean
+  paths?: Array<string>
+  compatibility?: string
+  skills?: Array<string>
+  tier?: "small" | "medium" | "large"
+  budget?: number | "NaN" | "Infinity" | "-Infinity"
+  requiresTools?: Array<string>
+}
+
 export type SkillV2EmbeddedSource = {
   type: "embedded"
-  skill: SkillV2Info
+  skill: SkillV2Info1
 }
 
 export type BadRequestError = {
@@ -7526,6 +7615,125 @@ export type ExperimentalCapabilitiesGetResponses = {
 
 export type ExperimentalCapabilitiesGetResponse =
   ExperimentalCapabilitiesGetResponses[keyof ExperimentalCapabilitiesGetResponses]
+
+export type ExperimentalAiovenUsageData = {
+  body?: never
+  path?: never
+  query?: {
+    directory?: string
+    workspace?: string
+    from?: string
+  }
+  url: "/experimental/aioven/usage"
+}
+
+export type ExperimentalAiovenUsageErrors = {
+  /**
+   * Bad request
+   */
+  400: BadRequestError
+}
+
+export type ExperimentalAiovenUsageError = ExperimentalAiovenUsageErrors[keyof ExperimentalAiovenUsageErrors]
+
+export type ExperimentalAiovenUsageResponses = {
+  /**
+   * Token usage per day since installation
+   */
+  200: AiOvenUsage
+}
+
+export type ExperimentalAiovenUsageResponse = ExperimentalAiovenUsageResponses[keyof ExperimentalAiovenUsageResponses]
+
+export type ExperimentalAiovenDiffData = {
+  body?: never
+  path: {
+    sessionID: string
+  }
+  query?: {
+    directory?: string
+    workspace?: string
+  }
+  url: "/experimental/aioven/session/{sessionID}/diff"
+}
+
+export type ExperimentalAiovenDiffErrors = {
+  /**
+   * Bad request
+   */
+  400: BadRequestError
+}
+
+export type ExperimentalAiovenDiffError = ExperimentalAiovenDiffErrors[keyof ExperimentalAiovenDiffErrors]
+
+export type ExperimentalAiovenDiffResponses = {
+  /**
+   * Files changed in the whole session
+   */
+  200: Array<SnapshotFileDiff>
+}
+
+export type ExperimentalAiovenDiffResponse = ExperimentalAiovenDiffResponses[keyof ExperimentalAiovenDiffResponses]
+
+export type ExperimentalAiovenAgentsData = {
+  body?: never
+  path?: never
+  query?: {
+    directory?: string
+    workspace?: string
+  }
+  url: "/experimental/aioven/agents"
+}
+
+export type ExperimentalAiovenAgentsErrors = {
+  /**
+   * Bad request
+   */
+  400: BadRequestError
+}
+
+export type ExperimentalAiovenAgentsError = ExperimentalAiovenAgentsErrors[keyof ExperimentalAiovenAgentsErrors]
+
+export type ExperimentalAiovenAgentsResponses = {
+  /**
+   * AIOven agents with their size and model
+   */
+  200: Array<AiOvenAgentModel>
+}
+
+export type ExperimentalAiovenAgentsResponse =
+  ExperimentalAiovenAgentsResponses[keyof ExperimentalAiovenAgentsResponses]
+
+export type ExperimentalAiovenRecipeData = {
+  body?: never
+  path: {
+    sessionID: string
+  }
+  query?: {
+    directory?: string
+    workspace?: string
+  }
+  url: "/experimental/aioven/session/{sessionID}/recipe"
+}
+
+export type ExperimentalAiovenRecipeErrors = {
+  /**
+   * Bad request
+   */
+  400: BadRequestError
+}
+
+export type ExperimentalAiovenRecipeError = ExperimentalAiovenRecipeErrors[keyof ExperimentalAiovenRecipeErrors]
+
+export type ExperimentalAiovenRecipeResponses = {
+  /**
+   * The session's recipe (plan) file
+   */
+  200: AiOvenRecipe
+}
+
+export type ExperimentalAiovenRecipeResponse =
+  ExperimentalAiovenRecipeResponses[keyof ExperimentalAiovenRecipeResponses]
 
 export type ExperimentalConsoleGetData = {
   body?: never
@@ -8370,6 +8578,25 @@ export type AppSkillsResponses = {
     description?: string
     location: string
     content: string
+    slash?: boolean
+    whenToUse?: string
+    argumentHint?: string
+    arguments?: Array<string>
+    modelInvocable?: boolean
+    allowedTools?: Array<string>
+    disallowedTools?: Array<string>
+    model?: string
+    effort?: string
+    context?: "fork"
+    agent?: string
+    background?: boolean
+    paths?: Array<string>
+    compatibility?: string
+    skills?: Array<string>
+    tier?: "small" | "medium" | "large"
+    budget?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    requiresTools?: Array<string>
+    incompatible?: string
   }>
 }
 

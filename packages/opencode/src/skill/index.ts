@@ -17,6 +17,8 @@ import { Glob } from "@opencode-ai/core/util/glob"
 import { Discovery } from "./discovery"
 import { isRecord } from "@/util/record"
 import { escapeHtml } from "@/util/html"
+import { Skill as SkillSchema } from "@opencode-ai/schema/skill"
+import { SkillFrontmatter } from "@opencode-ai/core/skill/frontmatter"
 
 const CLAUDE_EXTERNAL_DIR = ".claude"
 const AGENTS_EXTERNAL_DIR = ".agents"
@@ -30,6 +32,10 @@ export const Info = Schema.Struct({
   description: Schema.optional(Schema.String),
   location: Schema.String,
   content: Schema.String,
+  slash: Schema.optional(Schema.Boolean),
+  ...SkillSchema.Meta,
+  /** why the skill cannot run in AIOven (other host, missing tools); such skills are hidden */
+  incompatible: Schema.optional(Schema.String),
 })
 export type Info = Schema.Schema.Type<typeof Info>
 
@@ -126,11 +132,15 @@ const add = Effect.fnUntraced(function* (state: State, match: string, events: Ev
   }
 
   state.dirs.add(path.dirname(match))
+  const meta = SkillFrontmatter.parse(md.data)
+  const incompatible = SkillFrontmatter.incompatible(meta)
   state.skills[md.data.name] = {
+    ...meta,
     name: md.data.name,
     description: md.data.description,
     location: match,
     content: md.content,
+    ...(incompatible ? { incompatible } : {}),
   }
 })
 
@@ -298,7 +308,10 @@ const layer = Layer.effect(
 
     const available = Effect.fn("Skill.available")(function* (agent?: Agent.Info) {
       const s = yield* InstanceState.get(state)
-      const list = Object.values(s.skills).toSorted((a, b) => a.name.localeCompare(b.name))
+      // the model never sees slash-only or incompatible skills
+      const list = Object.values(s.skills)
+        .filter((skill) => skill.modelInvocable !== false && !skill.incompatible)
+        .toSorted((a, b) => a.name.localeCompare(b.name))
       if (!agent) return list
       return list.filter((skill) => Permission.evaluate("skill", skill.name, agent.permission).action !== "deny")
     })
