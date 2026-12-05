@@ -1,7 +1,7 @@
 export * as SkillInvoker from "./invoker"
 
 import path from "path"
-import { Context, Duration, Effect, Layer, Schema } from "effect"
+import { Context, Duration, Effect, Layer, Option, Schema } from "effect"
 import { ChildProcess } from "effect/unstable/process"
 import { AgentV2 } from "../agent"
 import { Config } from "../config"
@@ -12,6 +12,8 @@ import { AppProcess } from "../process"
 import { SkillV2 } from "../skill"
 import { SkillInvocation } from "./invocation"
 import { SkillScope } from "./scope"
+import { SessionSchema } from "../session/schema"
+import { SkillFork } from "./fork"
 
 const COMMAND_TIMEOUT = Duration.minutes(2)
 
@@ -42,6 +44,16 @@ export interface Interface {
     readonly sessionID: string
     readonly agent?: string
   }) => Effect.Effect<Prepared, CommandError>
+  /**
+   * Run a `context: fork` skill in a child Session that sees no parent history and wait for its answer.
+   * Foreground only; interrupting the caller interrupts the child. A crash fails the call, never retries.
+   */
+  readonly fork: (input: {
+    readonly skill: SkillV2.Info
+    readonly args: string
+    readonly sessionID: SessionSchema.ID
+    readonly agent?: string
+  }) => Effect.Effect<SkillFork.Forked, CommandError | SkillFork.ForkError>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/v2/SkillInvoker") {}
@@ -107,7 +119,23 @@ const layer = Layer.effect(
       return { text: SkillInvocation.inject(body, outputs), rules }
     })
 
+    const fork = Effect.fn("SkillInvoker.fork")(function* (input: Parameters<Interface["fork"]>[0]) {
+      const prepared = yield* prepare(input)
+      // resolved per call: the port is bound by the app, not by every Location graph
+      const runner = Option.getOrUndefined(yield* Effect.serviceOption(SkillFork.Service))
+      if (!runner)
+        return yield* new SkillFork.ForkError({ skill: input.skill.name, message: "forked skills need the V2 session runtime" })
+      return yield* runner.run({
+        parentID: input.sessionID,
+        skill: input.skill,
+        text: prepared.text,
+        rules: prepared.rules,
+        agent: input.agent,
+      })
+    })
+
     return Service.of({
+      fork,
       prepare,
       inline: Effect.fn("SkillInvoker.inline")(function* (input) {
         const prepared = yield* prepare(input)
@@ -121,5 +149,11 @@ const layer = Layer.effect(
 export const node = makeLocationNode({
   service: Service,
   layer,
-  deps: [Location.node, AgentV2.node, Config.node, AppProcess.node, SkillScope.node],
+  deps: [
+    Location.node,
+    AgentV2.node,
+    Config.node,
+    AppProcess.node,
+    SkillScope.node,
+  ],
 })

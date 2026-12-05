@@ -8,6 +8,7 @@ import { FSUtil } from "../fs-util"
 import { SkillV2 } from "../skill"
 import { SkillFrontmatter } from "../skill/frontmatter"
 import { SkillInvocation } from "../skill/invocation"
+import { SkillFork } from "../skill/fork"
 import { SkillInvoker } from "../skill/invoker"
 import { PermissionV2 } from "../permission"
 import { ToolRegistry } from "./registry"
@@ -78,13 +79,17 @@ const layer = Layer.effectDiscard(
                   agent: context.agent,
                   source: { type: "tool", messageID: context.assistantMessageID, callID: context.toolCallID },
                 })
-                const prepared = yield* invoker.inline({
-                  skill,
-                  args: input.args ?? "",
-                  sessionID: context.sessionID,
-                  agent: context.agent,
-                })
                 const directory = path.dirname(skill.location)
+                const invocation = { skill, args: input.args ?? "", sessionID: context.sessionID, agent: context.agent }
+                if (skill.context === "fork") {
+                  const forked = yield* invoker.fork(invocation)
+                  return {
+                    name: skill.name,
+                    directory,
+                    output: `<skill_result name="${skill.name}" session="${forked.sessionID}">\n${forked.text}\n</skill_result>`,
+                  }
+                }
+                const prepared = yield* invoker.inline(invocation)
                 const files =
                   path.basename(skill.location) === "SKILL.md"
                     ? (yield* fs.glob("**/*", { cwd: directory, absolute: true, include: "file", dot: true }))
@@ -101,7 +106,9 @@ const layer = Layer.effectDiscard(
                 Effect.mapError((error) =>
                   error instanceof SkillInvoker.CommandError
                     ? new ToolFailure({ message: `Skill ${error.skill}: command \`${error.command}\` ${error.message}`, error })
-                    : unableToLoad(input.name, error),
+                    : error instanceof SkillFork.ForkError
+                      ? new ToolFailure({ message: `Skill ${error.skill}: ${error.message}`, error })
+                      : unableToLoad(input.name, error),
                 ),
               )
             }),

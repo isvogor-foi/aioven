@@ -1,6 +1,6 @@
 # Skills-first AIOven — initial design (draft for discussion)
 
-Status: agreed design, 2026-12-05. Decisions are in section 8. Build starts with phases 1–3 as one change.
+Status: agreed design, 2026-12-05. Decisions are in section 8. Phases 1–3 are built on branch `skills-first`; section 9 lists what was built and what was deferred.
 
 Source for the Claude Code model: the public docs only, <https://code.claude.com/docs/en/skills> and <https://code.claude.com/docs/en/sub-agents>, plus real `SKILL.md` files on this machine (`~/.claude/skills/synced/*`, `~/.agents/skills/*`). Fields marked **[AIOven]** are our extensions. Every other field is spelled exactly as Claude Code spells it, so existing skills keep working unchanged.
 
@@ -46,7 +46,7 @@ Today AIOven has **six agents**, each a persona with its own prompt, tier, budge
                      events: skill.invoked / skill.finished (tokens, tier, mode) ──▶ TUI-rs SKILLS panel
 ```
 
-### 3.1 SkillSchema — `packages/core/src/skill/schema.ts` (new)
+### 3.1 SkillSchema — `packages/schema/src/skill.ts` (`Skill.Info` + `Skill.Meta`), parsed by `packages/core/src/skill/frontmatter.ts`
 This is the Effect Schema for frontmatter. It sits in Core so Server, Protocol and the TUI read one definition, which respects the Schema → Core → Server direction rule.
 
 | Field | Source | Meaning in AIOven |
@@ -81,7 +81,7 @@ Unknown keys are ignored, as in CC. That keeps every skill on disk loading.
 
 ### 3.4 Execution modes
 - **Inline (default when `context` is absent).** The body is injected as one message and stays in history. A `SkillScope` is pushed for the rest of the turn. While it is active, `allowed-tools` adds `allow` rules and `disallowed-tools` hides tools, both layered on the main agent's ruleset, and it pops at the turn boundary. Compaction re-attaches the last invocation of each active skill, truncated (CC: 5k tokens each, 25k total).
-- **Fork (`context: fork`).** A **child V2 Session** (`parentID`) runs the skill body as its task. Its system prompt comes from `agent` (default: a minimal "worker" prompt). Its model is resolved by skill `model`, then `tier`, then the parent's model, and its tool set is the parent's ∩ `allowed-tools` − `disallowed-tools`. It sees **no parent history**. It returns its final message as the skill result. Per AGENTS.md: it uses `SessionV2.prompt` + `SessionExecution.wake`, never the legacy `SessionPrompt.loop`, and makes one `llm.stream` per provider turn. `background: true` (the default) reuses today's background-subagent path.
+- **Fork (`context: fork`).** A **child V2 Session** (`parentID`) runs the skill body as its task. Its system prompt comes from `agent` (default: a minimal "worker" prompt). Its model is resolved by skill `model`, then `tier`, then the parent's model, and its tool set is the parent's ∩ `allowed-tools` − `disallowed-tools`. It sees **no parent history**. It returns its final message as the skill result. Per AGENTS.md: it uses `SessionV2.prompt` + `SessionExecution.wake`, never the legacy `SessionPrompt.loop`, and makes one `llm.stream` per provider turn. Forks run in the **foreground** for now: V2 has no background-job wiring yet, so `background` is parsed but not acted on.
 
 The rule of thumb is from the CC docs: fork only skills that are a **task** ("review the diff and report"), never ones that are **guidelines** (style, conventions). A forked guideline returns nothing useful.
 
@@ -145,3 +145,26 @@ The prompts in `agent/prompt/*.txt` move into those skill bodies almost verbatim
 7. **Budgets are per invocation.** Each skill run gets a bar against its skill's `budget`, plus the session total.
 
 First build: **phases 1–3 together** (schema + registry + filter, inline invoker, fork mode on V2 child sessions).
+
+**Runtime (agreed 2026-12-05):** forked skills run on the **V2 session core only**. The TUI still talks to the legacy loop (`/session/{id}/prompt_async`), so forks work on V2 but not yet in the TUI. That is accepted until the app moves to V2.
+
+## 9. Built (phases 1–3) and deferred
+
+| Phase | Where | Runtime |
+|---|---|---|
+| 1. Frontmatter + compatibility filter | `schema/src/skill.ts`, `core/src/skill/frontmatter.ts`; legacy `opencode/src/skill/index.ts`, `command/index.ts` | **both**. This is the part visible in today's TUI: host-only skills are gone from `/` and from the model's list, and a skill now wins a name clash with a command. |
+| 2. Inline invoker | `core/src/skill/invocation.ts` (pure), `skill/invoker.ts`, `skill/scope.ts`; `tool/skill.ts` (`args`), `SessionV2.skill` | V2 |
+| 3. Fork | `core/src/skill/fork.ts` (port) + `skill/fork-local.ts`, bound next to `SessionExecutionLocal` in both servers; `SessionV2.create({ parentID })` | V2 |
+
+Behaviour as built:
+- **Arguments.** Skills use CC semantics: `$0` is the first argument, plus `$ARGUMENTS[N]`, named args, `${CLAUDE_SKILL_DIR}`/`${CLAUDE_PROJECT_DIR}`/`${CLAUDE_SESSION_ID}` and `\$`. Merged command files keep OpenCode's 1-based `$1`, so existing commands don't shift.
+- **`!` commands** never prompt. Each one must already be allowed by the agent's rules or the skill's `allowed-tools`; otherwise the invocation aborts with "add Bash(cmd) to allowed-tools". A non-zero exit aborts too (append `|| true`), and the timeout is 2 minutes.
+- **Inline grants** live in `SkillScope`, in memory per Session. They are layered over the agent's rules in `PermissionV2` and in the runner's tool materialization, and cleared when `SessionRunner.run` exits (success, failure or interrupt). There is one known race: a wake that lands exactly as a drain ends starts the next drain without the grant. It fails safe, because a missing allow means the user gets asked.
+- **Forks** run in a child Session with `parentID` and no parent history, and get the skill's rules. Only the skills listed in `skills:` may be loaded (decision 4). Depth is capped at 2: the oven → a fork → a skill that fork lists. Interrupting the caller interrupts the child. A crash fails the call and is never retried. The answer returns as `<skill_result>`.
+
+Deferred:
+- **Tier → model in V2.** V2 `Config.Info` has no `aioven` section, so a fork uses the skill's `model:`, else the parent's model. `tier`/`budget` are parsed but not yet applied.
+- **Background forks** (`background: true`): no V2 background-job wiring yet.
+- **Ctrl+P "hidden skills" view and the TUI SKILLS panel** (phase 5). The legacy `/skill` response already carries `incompatible` reasons.
+- **Bundled skills** replacing pantry, taster, thermometer and cookbook (phase 4), and the listing budget.
+- **Existing gap, not from this work:** legacy `SessionPrompt.command` runs `` !`cmd` `` in command and skill templates with no permission check. Skills reach that path through the `/` menu.

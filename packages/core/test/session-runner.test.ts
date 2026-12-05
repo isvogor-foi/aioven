@@ -51,6 +51,10 @@ import { SessionStore } from "@opencode-ai/core/session/store"
 import { SystemContext } from "@opencode-ai/core/system-context"
 import { SystemContextRegistry } from "@opencode-ai/core/system-context/registry"
 import { SkillGuidance } from "@opencode-ai/core/skill/guidance"
+import { SkillV2 } from "@opencode-ai/core/skill"
+import { SkillFork } from "@opencode-ai/core/skill/fork"
+import { SkillForkLocal } from "@opencode-ai/core/skill/fork-local"
+import { SkillScope } from "@opencode-ai/core/skill/scope"
 import { ReferenceGuidance } from "@opencode-ai/core/reference/guidance"
 import { ModelV2 } from "@opencode-ai/core/model"
 import { Location } from "@opencode-ai/core/location"
@@ -273,6 +277,8 @@ const it = testEffect(
       SessionRunnerLLM.node,
       SessionExecution.node,
       SessionV2.node,
+      SkillScope.node,
+      SkillForkLocal.node,
     ]),
     [
       [LayerNodePlatform.llmClient, client],
@@ -555,6 +561,52 @@ const verifyPartialFlushOnInterruption = (kind: FragmentKind) =>
   })
 
 describe("SessionRunnerLLM", () => {
+  it.effect("runs a forked skill in a child Session that sees only the skill, then clears its grants", () =>
+    Effect.gen(function* () {
+      yield* setup
+      const session = yield* SessionV2.Service
+      const forks = yield* SkillFork.Service
+      const scope = yield* SkillScope.Service
+      const store = yield* SessionStore.Service
+      yield* session.prompt({ sessionID, prompt: Prompt.make({ text: "parent secret" }), resume: false })
+      const review = SkillV2.Info.make({
+        name: "review",
+        location: AbsolutePath.make("/skills/review/SKILL.md"),
+        content: "",
+        context: "fork",
+      })
+      responses = [
+        fragmentFixture("text", "text-fork", ["3 issues found"]).completeEvents,
+        fragmentFixture("text", "text-nested", ["nested"]).completeEvents,
+      ]
+      const forked = yield* forks.run({
+        parentID: sessionID,
+        skill: review,
+        text: "Review the diff",
+        rules: [{ action: "read", resource: "*", effect: "allow" }],
+      })
+      expect(forked.text).toBe("3 issues found")
+      expect((yield* store.get(forked.sessionID))?.parentID).toBe(sessionID)
+      const sent = userTexts(requests.at(-1)!).join("\n")
+      expect(sent).toContain("Review the diff")
+      expect(sent).not.toContain("parent secret")
+      expect(yield* scope.rules(forked.sessionID)).toEqual([])
+
+      // one level of nesting is allowed, a second is refused before any provider work
+      const nested = yield* forks.run({ parentID: forked.sessionID, skill: review, text: "Nested", rules: [] })
+      expect(nested.text).toBe("nested")
+      const calls = requests.length
+      const refused = yield* forks
+        .run({ parentID: nested.sessionID, skill: review, text: "Too deep", rules: [] })
+        .pipe(Effect.flip)
+      expect(refused.message).toBe("forks may not nest deeper")
+      expect(requests.length).toBe(calls)
+      // module-level fixtures are shared with later tests
+      responses = undefined
+      requests.length = 0
+    }),
+  )
+
   it.effect("advertises and executes a globally attached application tool", () =>
     Effect.gen(function* () {
       yield* setup

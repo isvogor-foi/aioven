@@ -40,6 +40,7 @@ import { SessionDurable } from "@opencode-ai/schema/durable-event-manifest"
 import { SkillV2 } from "./skill"
 import { SkillFrontmatter } from "./skill/frontmatter"
 import { SkillInvocation } from "./skill/invocation"
+import type { SkillFork } from "./skill/fork"
 import type { SkillInvoker } from "./skill/invoker"
 
 export const RevertState = Revert.State
@@ -82,6 +83,8 @@ export type ListInput = typeof ListInput.Type
 
 type CreateInput = {
   id?: SessionSchema.ID
+  /** a child Session, e.g. a forked skill run */
+  parentID?: SessionSchema.ID
   agent?: AgentV2.ID
   model?: ModelV2.Ref
   location: Location.Ref
@@ -175,7 +178,12 @@ export interface Interface {
     resume?: boolean
   }) => Effect.Effect<
     void,
-    NotFoundError | OperationUnavailableError | PromptConflictError | SkillUnavailableError | SkillInvoker.CommandError
+    | NotFoundError
+    | OperationUnavailableError
+    | PromptConflictError
+    | SkillUnavailableError
+    | SkillInvoker.CommandError
+    | SkillFork.ForkError
   >
   readonly compact: (input: CompactInput) => Effect.Effect<void, NotFoundError | OperationUnavailableError>
   readonly wait: (id: SessionSchema.ID) => Effect.Effect<void, NotFoundError | OperationUnavailableError>
@@ -236,6 +244,7 @@ const layer = Layer.effect(
           slug: Slug.create(),
           version: InstallationVersion,
           projectID: project.id,
+          parentID: input.parentID,
           directory: input.location.directory,
           path: path.relative(project.directory, input.location.directory).replaceAll("\\", "/"),
           workspaceID: input.location.workspaceID ? WorkspaceV2.ID.make(input.location.workspaceID) : undefined,
@@ -413,12 +422,13 @@ const layer = Layer.effect(
           if (skill.slash === false) return yield* new SkillUnavailableError({ skill: skill.name, reason: "model-only" })
           const incompatible = SkillFrontmatter.incompatible(skill)
           if (incompatible) return yield* new SkillUnavailableError({ skill: skill.name, reason: incompatible })
-          const prepared = yield* invoker.inline({
-            skill,
-            args: input.arguments ?? "",
-            sessionID: input.sessionID,
-            agent: session.agent,
-          })
+          const invocation = { skill, args: input.arguments ?? "", sessionID: input.sessionID, agent: session.agent }
+          if (skill.context === "fork") {
+            // the fork's answer comes back into the conversation, as with a subagent
+            const forked = yield* invoker.fork(invocation)
+            return `<skill_result name="${skill.name}" session="${forked.sessionID}">\n${forked.text}\n</skill_result>`
+          }
+          const prepared = yield* invoker.inline(invocation)
           return SkillInvocation.format(skill, prepared.text, [])
         }).pipe(Effect.provide(locations.get(session.location)))
         yield* result.prompt({ id: input.id, sessionID: input.sessionID, prompt: { text }, resume: input.resume })
