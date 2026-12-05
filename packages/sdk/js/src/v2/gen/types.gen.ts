@@ -2040,6 +2040,10 @@ export type Config = {
         budget?: number
       }
     }
+    /**
+     * With more MCP tools than this, the model gets a search tool and loads MCP tools on demand instead of every schema up front (default 15; 0 = always send all)
+     */
+    mcpToolSearch?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
     hooks?: {
       PreToolUse?: Array<{
         matcher?: string

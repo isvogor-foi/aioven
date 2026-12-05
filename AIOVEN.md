@@ -84,6 +84,10 @@ Status line: `bake M model` = main agent, its size (S/M/L) and model. While agen
 - **Tools:** the `lsp` tool is on by default. `ast_grep` does structural search and rewrite (bundled `@ast-grep/cli`).
 - Nested `AGENTS.md` files are attached automatically the first time a file in that directory is read.
 
+## MCP tool search
+
+With more than 15 MCP tools (Playwright alone has 25), the model gets one `mcp_tool_search` tool instead of every schema. It searches by keywords or exact names, and what it finds stays loaded for the rest of the session. Set `aioven.mcpToolSearch` to change the threshold, or `0` to always send every tool.
+
 ## Hooks
 
 Shell hooks in `aioven.hooks`, with Claude Code semantics. Each hook gets the event as JSON on stdin (`hook_event_name`, `session_id`, `tool_name`, `tool_input`, …) and runs in the project directory, with `CLAUDE_PROJECT_DIR` set.

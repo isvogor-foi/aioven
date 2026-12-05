@@ -43,6 +43,10 @@ export const Info = Schema.Struct({
       }),
     ),
   ),
+  mcpToolSearch: Schema.optional(Schema.Number).annotate({
+    description:
+      "With more MCP tools than this, the model gets a search tool and loads MCP tools on demand instead of every schema up front (default 15; 0 = always send all)",
+  }),
   hooks: Schema.optional(
     Schema.Struct({
       PreToolUse: hookList("Before a tool runs; exit 2 blocks it and stderr tells the model why"),

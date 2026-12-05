@@ -15,6 +15,7 @@ import { BackgroundJob } from "@/background/job"
 import { Command } from "../../src/command"
 import { Config } from "@/config/config"
 import { LSP } from "@/lsp/lsp"
+import { Client } from "@modelcontextprotocol/sdk/client/index.js"
 import { MCP } from "../../src/mcp"
 import { Permission } from "../../src/permission"
 import { Plugin } from "../../src/plugin"
@@ -109,7 +110,7 @@ function errorTool(parts: SessionV1.Part[]) {
   return part?.state.status === "error" ? (part as ErrorToolPart) : undefined
 }
 
-function makeMcp(instructions: MCP.ServerInstructions[] = []) {
+function makeMcp(instructions: MCP.ServerInstructions[] = [], tools: Record<string, MCP.McpTool> = {}) {
   return Layer.succeed(
     MCP.Service,
     MCP.Service.of({
@@ -117,7 +118,7 @@ function makeMcp(instructions: MCP.ServerInstructions[] = []) {
       clients: () => Effect.succeed({}),
       toolNames: () => Effect.succeed({}),
       instructions: () => Effect.succeed(instructions),
-      tools: () => Effect.succeed({}),
+      tools: () => Effect.succeed(tools),
       prompts: () => Effect.succeed({}),
       resources: () => Effect.succeed({}),
       resourceTemplates: () => Effect.succeed({}),
@@ -222,12 +223,16 @@ function makePrompt(input?: { mcpInstructions?: MCP.ServerInstructions[]; proces
   return LayerNode.compile(promptRoot, replacements)
 }
 
-function makeHttp(input?: { mcpInstructions?: MCP.ServerInstructions[]; processor?: "blocking" }) {
+function makeHttp(input?: {
+  mcpInstructions?: MCP.ServerInstructions[]
+  mcpTools?: Record<string, MCP.McpTool>
+  processor?: "blocking"
+}) {
   const root = LayerNode.group([promptRoot, testLLMServerNode])
   const replacements = [
     [SessionSummary.node, summary],
     [LSP.node, lsp],
-    [MCP.node, makeMcp(input?.mcpInstructions)],
+    [MCP.node, makeMcp(input?.mcpInstructions, input?.mcpTools)],
     [RuntimeFlags.node, runtimeFlags],
   ] as const
   if (input?.processor === "blocking") {
@@ -252,6 +257,20 @@ const withMcpInstructions = testEffect(
         tools: ["guide-server_lookup"],
       },
     ],
+  }),
+)
+const fakeMcpClient = new Client({ name: "fake", version: "1.0.0" })
+const fakeMcpTool = (name: string, description: string): MCP.McpTool => ({
+  def: { name, description, inputSchema: { type: "object", properties: {} } },
+  client: fakeMcpClient,
+})
+const withManyMcpTools = testEffect(
+  makeHttp({
+    mcpTools: {
+      browser_click: fakeMcpTool("click", "Click an element on the page"),
+      browser_type: fakeMcpTool("type", "Type text into an input"),
+      browser_navigate: fakeMcpTool("navigate", "Open a URL"),
+    },
   }),
 )
 const unix = process.platform !== "win32" ? it.instance : it.instance.skip
@@ -998,6 +1017,36 @@ unix(
       for (const text of ["a", "b", "c", "d"]) yield* llm.text(text)
       yield* prompt.loop({ sessionID: session.id })
       expect(yield* llm.calls).toBe(4)
+    }),
+  30_000,
+)
+
+withManyMcpTools.instance(
+  "many MCP tools are deferred behind mcp_tool_search and loaded on demand",
+  () =>
+    Effect.gen(function* () {
+      const { llm } = yield* useServerConfig((url) => ({ ...providerCfg(url), aioven: { mcpToolSearch: 2 } }))
+      const prompt = yield* SessionPrompt.Service
+      const session = yield* (yield* Session.Service).create({
+        title: "MCP search",
+        permission: [{ permission: "*", pattern: "*", action: "allow" }],
+      })
+      yield* prompt.prompt({
+        sessionID: session.id,
+        agent: "bake",
+        noReply: true,
+        parts: [{ type: "text", text: "go" }],
+      })
+      yield* llm.tool("mcp_tool_search", { query: "click element" })
+      yield* llm.text("done")
+      yield* prompt.loop({ sessionID: session.id })
+
+      const toolNames = (body: Record<string, unknown> | undefined) => JSON.stringify(body?.tools ?? [])
+      const [first, second] = yield* llm.inputs
+      expect(toolNames(first)).toContain("mcp_tool_search")
+      expect(toolNames(first)).not.toContain("browser_click")
+      expect(toolNames(second)).toContain("browser_click")
+      expect(toolNames(second)).not.toContain("browser_type")
     }),
   30_000,
 )

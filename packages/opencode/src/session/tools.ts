@@ -46,6 +46,8 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
   bypassAgentCheck: boolean
   messages: SessionV1.WithParts[]
   promptOps: TaskPromptOps
+  /** defer MCP tool schemas above this many tools (default 15; 0 = never) */
+  mcpToolSearch?: number
 }) {
   const tools: Record<string, AITool> = {}
   const run = yield* EffectBridge.make()
@@ -387,7 +389,14 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
 
   if (flags.experimentalCodeMode) return tools
 
-  for (const [key, entry] of Object.entries(yield* mcp.tools())) {
+  const mcpTools = Object.entries(yield* mcp.tools())
+  const threshold = input.mcpToolSearch ?? MCP_TOOL_SEARCH_DEFAULT
+  const deferred = threshold > 0 && mcpTools.length > threshold
+  const loaded = deferred ? loadedMcpTools(input.messages) : undefined
+  if (deferred) tools[MCP_TOOL_SEARCH] = mcpToolSearch(mcpTools, input.model)
+
+  for (const [key, entry] of mcpTools) {
+    if (loaded && !loaded.has(key)) continue
     const item = McpCatalog.convertTool(entry.def, entry.client, entry.timeout)
     const execute = item.execute
     if (!execute) continue
@@ -491,6 +500,72 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
 
   return tools
 })
+
+export const MCP_TOOL_SEARCH = "mcp_tool_search"
+const MCP_TOOL_SEARCH_DEFAULT = 15
+const MCP_TOOL_SEARCH_LIMIT = 8
+
+/** MCP tools a `mcp_tool_search` call loaded earlier in this session (recorded in the call's metadata). */
+function loadedMcpTools(messages: SessionV1.WithParts[]) {
+  return new Set(
+    messages
+      .flatMap((message) => message.parts)
+      .flatMap((part) =>
+        part.type === "tool" && part.tool === MCP_TOOL_SEARCH && part.state.status === "completed"
+          ? ((part.state.metadata?.loaded as string[] | undefined) ?? [])
+          : [],
+      ),
+  )
+}
+
+/**
+ * Searches MCP tool names and descriptions and loads the matches for the rest of the session, so a server with many
+ * tools (Playwright has 25) costs one short description per request instead of every schema.
+ */
+function mcpToolSearch(mcpTools: ReadonlyArray<readonly [string, MCP.McpTool]>, model: Provider.Model) {
+  const names = mcpTools.map(([key]) => key)
+  return tool({
+    description: [
+      `Find and load tools from connected MCP servers (${mcpTools.length} tools; prefixes: ${[...new Set(names.map((name) => name.split("_")[0]))].join(", ")}).`,
+      'Search by keywords (e.g. "browser click") or pass exact tool names in `select`. Matching tools become callable from your next step and stay loaded.',
+    ].join(" "),
+    inputSchema: jsonSchema(
+      ProviderTransform.schema(model, {
+        type: "object",
+        properties: {
+          query: { type: "string", description: "Keywords matched against tool names and descriptions" },
+          select: { type: "array", items: { type: "string" }, description: "Exact tool names to load" },
+        },
+        additionalProperties: false,
+      }),
+    ),
+    execute: async (args) => {
+      const input = toRecord(args)
+      const query = typeof input.query === "string" ? input.query.toLowerCase().split(/\s+/).filter(Boolean) : []
+      const select = Array.isArray(input.select)
+        ? input.select.filter((name): name is string => typeof name === "string")
+        : []
+      const scored = mcpTools
+        .map(([key, entry]) => {
+          const text = `${key} ${entry.def.description ?? ""}`.toLowerCase()
+          return { key, entry, score: select.includes(key) ? 100 : query.filter((word) => text.includes(word)).length }
+        })
+        .filter((match) => match.score > 0)
+        .toSorted((a, b) => b.score - a.score)
+        .slice(0, Math.max(MCP_TOOL_SEARCH_LIMIT, select.length))
+      return {
+        title: `Loaded ${scored.length} MCP tool${scored.length === 1 ? "" : "s"}`,
+        metadata: { loaded: scored.map((match) => match.key) },
+        output: scored.length
+          ? [
+              "Loaded (callable from your next step):",
+              ...scored.map((match) => `- ${match.key}: ${(match.entry.def.description ?? "").split("\n")[0]}`),
+            ].join("\n")
+          : `No MCP tool matches. Available: ${names.join(", ")}`,
+      }
+    },
+  })
+}
 
 function toRecord(value: unknown) {
   if (isRecord(value)) return value

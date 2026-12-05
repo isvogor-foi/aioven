@@ -1294,6 +1294,7 @@ const layer = Layer.effect(
               bypassAgentCheck,
               messages: msgs,
               promptOps,
+              mcpToolSearch: (yield* config.get()).aioven?.mcpToolSearch,
             }).pipe(
               Effect.provideService(Plugin.Service, plugin),
               Effect.provideService(Permission.Service, permission),
