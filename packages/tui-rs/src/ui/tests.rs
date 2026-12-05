@@ -203,6 +203,13 @@ async fn skills_page_lists_skills_calls_and_hidden_reasons() {
     assert!(s.contains("may call ⟶ lint") && s.contains("Review the diff"), "{s}");
     assert!(s.contains("Hidden · 1") && s.contains("needs claude in chrome"), "{s}");
     assert!(s.contains("This session") && s.contains("no skills"), "{s}");
+    // scrolling never panics and stays within the content
+    a.update(Action::ListMove(1));
+    a.update(Action::ListMove(-5));
+    assert_eq!(a.list_sel, 0);
+    a.update(Action::ListMove(500));
+    screen(&mut a, 160, 30);
+    assert!(a.list_sel < 20, "clamped by the renderer: {}", a.list_sel);
 }
 
 #[test]

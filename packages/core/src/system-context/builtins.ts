@@ -40,7 +40,8 @@ const builtIns = Layer.effectDiscard(
         baseline: (date) => `Today's date: ${date}`,
         update: (_previous, date) => `Today's date is now: ${date}`,
       }),
-      // AIOven's caveman style, on by default at ultra; read per turn so the TUI's level switch applies mid-session
+      // AIOven's caveman style, on by default at ultra. Config loads once per Location, so a level change
+      // applies after the Location restarts; `update` covers that reload within a Session's history.
       SystemContext.make({
         key: SystemContext.Key.make("aioven/style"),
         codec: Schema.toCodecJson(Schema.Literals(["off", "lite", "full", "ultra"])),

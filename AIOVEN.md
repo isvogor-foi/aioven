@@ -29,7 +29,7 @@ Every action has a key made of Enter, Esc, F1 or Ctrl+letter, which works in eve
 | Ctrl+J, or `\` then Enter | new line (Shift/Alt+Enter also work where the terminal reports them) |
 | Ctrl+T then `0`–`9` | open agent tab N (0 = main) |
 | Ctrl+T then `g` / `u` / `s` / `c` / `f` | blueprint / usage / next skill / back to chat / focus panes (`?` = cheatsheet) |
-| Ctrl+T then `k` | skills page: this session's skill tree (agent → subagents, skills each used, tokens), every skill (inline or ⑂ fork, source, tier, which skills it may call), hidden skills with the reason |
+| Ctrl+T then `k` | skills page: this session's skill tree (agent → subagents, skills each used, tokens; `/name` = you ran it with `/`, shown for this run only), every skill (inline or ⑂ fork, source, tier, which skills it may call), hidden skills with the reason |
 | Ctrl+T then `m` | MCP page: each server's status and tools; ↑↓ + Enter connects or disconnects (this run only); the `+ add playwright` row saves Playwright to your global config and starts it |
 | Ctrl+N | next tab: agents → blueprint → usage → agents |
 | F1 | keyboard cheatsheet (also Ctrl+T `?`, or Ctrl+P → Keyboard shortcuts); flows into two columns on short screens |
@@ -73,7 +73,7 @@ Status line: `bake M model` = main agent, its size (S/M/L) and model. While agen
 ## Built-in behaviour
 
 - **Errors stay visible:** when the model fails (quota, auth, network) the chat and the status line show the reason, e.g. `↻ retry #2 in 20h: You exceeded your current quota…`.
-- **Caveman ultra** is the default writing style for every agent, helpers included, and for V2 sessions and forked skills. Set `aioven.terse` to `full`, `lite` or `off` (or Ctrl+P → Caveman) to change it; V2 sessions pick up the change on their next turn.
+- **Caveman ultra** is the default writing style for every agent, helpers included, and for V2 sessions and forked skills. Set `aioven.terse` to `full`, `lite` or `off` (or Ctrl+P → Caveman) to change it; V2 sessions read the setting when their project loads, so they pick up a change after a restart.
 - **Components first:** bake names the components, interfaces and communication before editing, and writes a short design when there is no recipe. Taster checks code against the recipe's interfaces first; those findings are marked `[interface]`.
 
 - **Recipe mode** (planning) is on by default. Recipes must define components, interfaces and communication before any implementation steps. When you approve a recipe ("recipe ready"), it switches to bake, which turns the steps into todos.

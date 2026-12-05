@@ -66,7 +66,7 @@ pub fn source(location: &str, project_dir: &str, home: &str) -> &'static str {
 pub struct TreeRow {
     pub depth: usize,
     pub label: String,
-    /// skills this session invoked, in first-use order
+    /// skills this session invoked, in first-use order; `/name` = run by the user as a slash command
     pub skills: Vec<String>,
     pub tokens: f64,
 }
@@ -97,7 +97,14 @@ fn walk(store: &Store, session: &str, depth: usize, out: &mut Vec<TreeRow>) {
 }
 
 fn used_skills(store: &Store, session: &str) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
+    let slash = store
+        .commands_run
+        .get(session)
+        .into_iter()
+        .flatten()
+        .filter(|name| store.skills.iter().any(|s| &s.name == *name))
+        .map(|name| format!("/{name}"));
+    let mut out: Vec<String> = slash.collect();
     for m in store.messages(session) {
         for p in store.parts(m.id()) {
             if let PartKind::Tool { tool, state, .. } = &p.kind {
@@ -170,6 +177,29 @@ mod tests {
         assert_eq!(rows[0].source, "personal");
         assert_eq!((rows[1].source, rows[1].fork, rows[1].calls.clone(), rows[1].flags.clone()), ("project", true, vec!["lint".to_string()], vec!["slash only"]));
         assert_eq!((rows[2].source, rows[2].hidden.as_deref()), ("claude.ai", Some("needs claude in chrome")));
+    }
+
+    #[test]
+    fn session_tree_shows_slash_skills_but_not_plain_commands() {
+        let mut store = Store::default();
+        store.skills = vec![skill("review", "/x/review/SKILL.md")];
+        store.sessions.insert("root".into(), crate::types::Session { id: "root".into(), ..Default::default() });
+        store.sessions.insert(
+            "kid".into(),
+            crate::types::Session { id: "kid".into(), parent_id: Some("root".into()), title: "Find files".into(), ..Default::default() },
+        );
+        let wire = r#"{"type":"command.executed","properties":{"name":"review","sessionID":"root","arguments":"src","messageID":"msg_1"}}"#;
+        assert_eq!(
+            crate::types::Event::parse(wire),
+            Some(crate::types::Event::CommandExecuted { session_id: "root".into(), name: "review".into() })
+        );
+        for name in ["review", "init", "review"] {
+            crate::store::apply(&mut store, crate::types::Event::CommandExecuted { session_id: "root".into(), name: name.into() });
+        }
+        let tree = session_tree(&store, "root");
+        assert_eq!(tree.len(), 2);
+        assert_eq!((tree[0].depth, tree[0].skills.clone()), (0, vec!["/review".to_string()]));
+        assert_eq!((tree[1].depth, tree[1].label.as_str()), (1, "agent · Find files"));
     }
 
     #[test]

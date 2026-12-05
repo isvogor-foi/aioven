@@ -394,6 +394,8 @@ pub enum Event {
     PermissionReplied { session_id: String, request_id: String },
     QuestionAsked(QuestionRequest),
     QuestionDone { session_id: String, request_id: String },
+    /// a slash command or skill ran (live only; not stored in messages)
+    CommandExecuted { session_id: String, name: String },
 }
 
 impl Event {
@@ -433,6 +435,7 @@ impl Event {
             "question.replied" | "question.rejected" => {
                 Event::QuestionDone { session_id: s("sessionID")?, request_id: s("requestID")? }
             }
+            "command.executed" => Event::CommandExecuted { session_id: s("sessionID")?, name: s("name")? },
             _ => return None,
         })
     }

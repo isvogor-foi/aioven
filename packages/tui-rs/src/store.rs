@@ -15,6 +15,8 @@ pub struct Store {
     pub parts: HashMap<String, Vec<Part>>,
     pub status: HashMap<String, SessionStatus>,
     pub todos: HashMap<String, Vec<Todo>>,
+    /// slash commands/skills run per session while this client was connected
+    pub commands_run: HashMap<String, Vec<String>>,
     pub diffs: HashMap<String, Vec<FileDiff>>,
     pub permissions: HashMap<String, Vec<PermissionRequest>>,
     pub questions: HashMap<String, Vec<QuestionRequest>>,
@@ -88,6 +90,12 @@ pub fn apply(store: &mut Store, event: Event) {
         Event::PartRemoved { message_id, part_id } => {
             if let Some(list) = store.parts.get_mut(&message_id) {
                 list.retain(|p| p.id != part_id);
+            }
+        }
+        Event::CommandExecuted { session_id, name } => {
+            let list = store.commands_run.entry(session_id).or_default();
+            if !list.contains(&name) {
+                list.push(name);
             }
         }
         Event::TodoUpdated { session_id, todos } => {

@@ -1251,12 +1251,9 @@ impl App {
                 self.load_mcp();
             }
             Action::ListMove(d) => {
-                let len = match self.view {
-                    View::Mcp => self.mcp_entries().len(),
-                    // scroll offset; the renderer clamps it
-                    _ => usize::MAX,
-                };
-                self.list_sel = (self.list_sel as i64 + d as i64).clamp(0, len.saturating_sub(1) as i64) as usize;
+                // MCP: a row; skills: a scroll offset the renderer clamps to the content
+                let last = if self.view == View::Mcp { self.mcp_entries().len().saturating_sub(1) } else { 10_000 };
+                self.list_sel = self.list_sel.saturating_add_signed(d as isize).min(last);
             }
             Action::ListActivate => self.mcp_activate(),
             Action::Editor => self.edit_request = Some(self.input_text()),
