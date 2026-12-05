@@ -37,6 +37,10 @@ import { SessionRevert } from "./session/revert"
 import { Revert } from "@opencode-ai/schema/revert"
 import { FSUtil } from "./fs-util"
 import { SessionDurable } from "@opencode-ai/schema/durable-event-manifest"
+import { SkillV2 } from "./skill"
+import { SkillFrontmatter } from "./skill/frontmatter"
+import { SkillInvocation } from "./skill/invocation"
+import type { SkillInvoker } from "./skill/invoker"
 
 export const RevertState = Revert.State
 export type RevertState = Revert.State
@@ -108,6 +112,11 @@ export class PromptConflictError extends Schema.TaggedErrorClass<PromptConflictE
 export const MessageNotFoundError = SessionRevert.MessageNotFoundError
 export type MessageNotFoundError = SessionRevert.MessageNotFoundError
 
+export class SkillUnavailableError extends Schema.TaggedErrorClass<SkillUnavailableError>()(
+  "Session.SkillUnavailableError",
+  { skill: Schema.String, reason: Schema.String },
+) {}
+
 export type Error = NotFoundError | MessageDecodeError | OperationUnavailableError | PromptConflictError
 
 export interface Interface {
@@ -157,12 +166,17 @@ export interface Interface {
     command: string
     resume?: boolean
   }) => Effect.Effect<void, OperationUnavailableError>
+  /** Run a skill as the user would with `/name args`: inline skills are admitted as a prompt with their tool grants. */
   readonly skill: (input: {
-    id?: EventV2.ID
+    id?: SessionMessage.ID
     sessionID: SessionSchema.ID
     skill: string
+    arguments?: string
     resume?: boolean
-  }) => Effect.Effect<void, OperationUnavailableError>
+  }) => Effect.Effect<
+    void,
+    NotFoundError | OperationUnavailableError | PromptConflictError | SkillUnavailableError | SkillInvoker.CommandError
+  >
   readonly compact: (input: CompactInput) => Effect.Effect<void, NotFoundError | OperationUnavailableError>
   readonly wait: (id: SessionSchema.ID) => Effect.Effect<void, NotFoundError | OperationUnavailableError>
   readonly active: Effect.Effect<ReadonlySet<SessionSchema.ID>>
@@ -387,8 +401,27 @@ const layer = Layer.effect(
       shell: Effect.fn("V2Session.shell")(function* () {
         return yield* new OperationUnavailableError({ operation: "shell" })
       }),
-      skill: Effect.fn("V2Session.skill")(function* () {
-        return yield* new OperationUnavailableError({ operation: "skill" })
+      skill: Effect.fn("V2Session.skill")(function* (input) {
+        const session = yield* result.get(input.sessionID)
+        // dynamic: the invoker reaches PermissionV2, which imports this module
+        const { SkillInvoker } = yield* Effect.promise(() => import("./skill/invoker"))
+        const text = yield* Effect.gen(function* () {
+          const skills = yield* SkillV2.Service
+          const invoker = yield* SkillInvoker.Service
+          const skill = (yield* skills.list()).find((item) => item.name === input.skill)
+          if (!skill) return yield* new SkillUnavailableError({ skill: input.skill, reason: "not found" })
+          if (skill.slash === false) return yield* new SkillUnavailableError({ skill: skill.name, reason: "model-only" })
+          const incompatible = SkillFrontmatter.incompatible(skill)
+          if (incompatible) return yield* new SkillUnavailableError({ skill: skill.name, reason: incompatible })
+          const prepared = yield* invoker.inline({
+            skill,
+            args: input.arguments ?? "",
+            sessionID: input.sessionID,
+            agent: session.agent,
+          })
+          return SkillInvocation.format(skill, prepared.text, [])
+        }).pipe(Effect.provide(locations.get(session.location)))
+        yield* result.prompt({ id: input.id, sessionID: input.sessionID, prompt: { text }, resume: input.resume })
       }),
       switchAgent: Effect.fn("V2Session.switchAgent")(function* (input) {
         yield* result.get(input.sessionID)

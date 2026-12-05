@@ -1,4 +1,7 @@
 import { describe, expect } from "bun:test"
+import fs from "fs/promises"
+import { LocationServiceMap } from "@opencode-ai/core/location-service-map"
+import { SkillV2 } from "@opencode-ai/core/skill"
 import path from "path"
 import { Effect, Layer, Stream } from "effect"
 import { AgentV2 } from "@opencode-ai/core/agent"
@@ -20,6 +23,7 @@ import { Prompt } from "@opencode-ai/core/session/prompt"
 import { SessionProjector } from "@opencode-ai/core/session/projector"
 import { SessionExecution } from "@opencode-ai/core/session/execution"
 import { SessionInput } from "@opencode-ai/core/session/input"
+import { SessionMessage } from "@opencode-ai/core/session/message"
 import { SessionEvent } from "@opencode-ai/core/session/event"
 import { SessionTable } from "@opencode-ai/core/session/sql"
 import { SessionStore } from "@opencode-ai/core/session/store"
@@ -37,7 +41,14 @@ const projects = Layer.succeed(
 )
 const it = testEffect(
   AppNodeBuilder.build(
-    LayerNode.group([Database.node, EventV2.node, SessionProjector.node, SessionStore.node, SessionV2.node]),
+    LayerNode.group([
+      Database.node,
+      EventV2.node,
+      SessionProjector.node,
+      SessionStore.node,
+      SessionV2.node,
+      LocationServiceMap.node,
+    ]),
     [
       [ProjectV2.node, projects],
       [SessionExecution.node, SessionExecution.noopLayer],
@@ -318,7 +329,41 @@ describe("SessionV2.create", () => {
         )
 
       expect(yield* unavailable(session.shell({ sessionID: created.id, command: "pwd" }))).toBe("shell")
-      expect(yield* unavailable(session.skill({ sessionID: created.id, skill: "review" }))).toBe("skill")
+    }),
+  )
+
+  it.live("admits a user-invoked inline skill as a prompt with its arguments", () =>
+    Effect.gen(function* () {
+      const tmp = yield* Effect.acquireRelease(
+        Effect.promise(() => tmpdir()),
+        (tmp) => Effect.promise(() => tmp[Symbol.asyncDispose]()),
+      )
+      yield* Effect.promise(async () => {
+        await fs.mkdir(path.join(tmp.path, ".opencode", "skills", "greet"), { recursive: true })
+        await fs.writeFile(
+          path.join(tmp.path, ".opencode", "skills", "greet", "SKILL.md"),
+          "---\nname: greet\ndescription: Greet someone\n---\nSay hello to $0.",
+        )
+      })
+      const session = yield* SessionV2.Service
+      const created = yield* session.create({
+        location: Location.Ref.make({ directory: AbsolutePath.make(tmp.path) }),
+      })
+      // keep the Location's services alive so the registered source is the one the Session sees
+      yield* Effect.gen(function* () {
+        const skills = yield* SkillV2.Service
+        yield* skills.transform((draft) =>
+          draft.source({ type: "directory", path: AbsolutePath.make(path.join(tmp.path, ".opencode", "skills")) }),
+        )
+        const missing = yield* session.skill({ sessionID: created.id, skill: "no-such-skill" }).pipe(Effect.flip)
+        expect(missing).toMatchObject({ _tag: "Session.SkillUnavailableError", reason: "not found" })
+
+        const id = SessionMessage.ID.create()
+        yield* session.skill({ id, sessionID: created.id, skill: "greet", arguments: "Ada", resume: false })
+        const admitted = yield* SessionInput.find((yield* Database.Service).db, id)
+        expect(admitted?.prompt.text).toContain("Say hello to Ada.")
+        expect(admitted?.prompt.text).toContain('<skill_content name="greet">')
+      }).pipe(Effect.provide(LocationServiceMap.Service.get(created.location)))
     }),
   )
 

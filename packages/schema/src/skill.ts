@@ -23,23 +23,23 @@ export type Tier = typeof Tier.Type
 export const Meta = {
   whenToUse: Schema.String.pipe(optional),
   argumentHint: Schema.String.pipe(optional),
-  arguments: Schema.Array(Schema.String).pipe(optional),
+  arguments: Schema.mutable(Schema.Array(Schema.String)).pipe(optional),
   /** false: listed in the slash menu only, never to the model (CC `disable-model-invocation: true`) */
   modelInvocable: Schema.Boolean.pipe(optional),
-  allowedTools: Schema.Array(Schema.String).pipe(optional),
-  disallowedTools: Schema.Array(Schema.String).pipe(optional),
+  allowedTools: Schema.mutable(Schema.Array(Schema.String)).pipe(optional),
+  disallowedTools: Schema.mutable(Schema.Array(Schema.String)).pipe(optional),
   model: Schema.String.pipe(optional),
   effort: Schema.String.pipe(optional),
   context: Schema.Literal("fork").pipe(optional),
   agent: Schema.String.pipe(optional),
   background: Schema.Boolean.pipe(optional),
-  paths: Schema.Array(Schema.String).pipe(optional),
+  paths: Schema.mutable(Schema.Array(Schema.String)).pipe(optional),
   compatibility: Schema.String.pipe(optional),
   /** skills a forked run may invoke */
-  skills: Schema.Array(Schema.String).pipe(optional),
+  skills: Schema.mutable(Schema.Array(Schema.String)).pipe(optional),
   tier: Tier.pipe(optional),
   budget: Schema.Number.pipe(optional),
-  requiresTools: Schema.Array(Schema.String).pipe(optional),
+  requiresTools: Schema.mutable(Schema.Array(Schema.String)).pipe(optional),
 }
 
 export interface Info extends Schema.Schema.Type<typeof Info> {}

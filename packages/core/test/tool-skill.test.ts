@@ -11,6 +11,12 @@ import { SkillV2 } from "@opencode-ai/core/skill"
 import { SkillTool } from "@opencode-ai/core/tool/skill"
 import { ToolRegistry } from "@opencode-ai/core/tool/registry"
 import { ToolOutputStore } from "@opencode-ai/core/tool-output-store"
+import { AgentV2 } from "@opencode-ai/core/agent"
+import { Config } from "@opencode-ai/core/config"
+import { Location } from "@opencode-ai/core/location"
+import { AppProcess } from "@opencode-ai/core/process"
+import { SkillScope } from "@opencode-ai/core/skill/scope"
+import { location } from "./fixture/location"
 import { tmpdir } from "./fixture/tmpdir"
 import { it } from "./lib/effect"
 import { toolIdentity, executeTool, settleTool, toolDefinitions } from "./lib/tool"
@@ -26,17 +32,17 @@ describe("SkillTool", () => {
       Effect.flatMap((tmp) =>
         Effect.gen(function* () {
           const directory = path.join(tmp.path, "effect")
-          const location = path.join(directory, "SKILL.md")
+          const skillFile = path.join(directory, "SKILL.md")
           const reference = path.join(directory, "reference.md")
           yield* Effect.promise(() => fs.mkdir(directory, { recursive: true }))
           yield* Effect.promise(() =>
-            Promise.all([fs.writeFile(location, "unused"), fs.writeFile(reference, "reference")]),
+            Promise.all([fs.writeFile(skillFile, "unused"), fs.writeFile(reference, "reference")]),
           )
 
           const info: SkillV2.Info = {
             name: "effect",
             description: "Use Effect",
-            location: AbsolutePath.make(location),
+            location: AbsolutePath.make(skillFile),
             content: "# Effect\n\nGuidance",
           }
           let current = [info]
@@ -66,11 +72,20 @@ describe("SkillTool", () => {
             }),
           )
           const skillToolLayer = AppNodeBuilder.build(
-            LayerNode.group([ToolRegistry.node, ToolRegistry.toolsNode, SkillTool.node]),
+            LayerNode.group([
+              ToolRegistry.node,
+              ToolRegistry.toolsNode,
+              SkillTool.node,
+              SkillScope.node,
+              AgentV2.node,
+              AppProcess.node,
+            ]),
             [
               [PermissionV2.node, permission],
               [SkillV2.node, skills],
               [ToolOutputStore.node, ToolOutputStore.nodeWithoutConfig],
+              [Location.node, Layer.succeed(Location.Service, Location.Service.of(location({ directory: AbsolutePath.make(tmp.path) })))],
+              [Config.node, Layer.succeed(Config.Service, Config.Service.of({ entries: () => Effect.succeed([]) }))],
             ],
           )
 
@@ -141,6 +156,48 @@ describe("SkillTool", () => {
                 call: { type: "tool-call", id: "call-flat-skill", name: "skill", input: { name: "public" } },
               }),
             ).toEqual({ type: "text", value: SkillTool.toModelOutput(flat, []) })
+
+            // arguments, pre-approved `!` commands and the inline grant
+            const review = SkillV2.Info.make({
+              name: "review",
+              description: "Review",
+              location: AbsolutePath.make(path.join(tmp.path, "review.md")),
+              content: "Review $0 against $1.\nBranch: !`echo main`",
+              allowedTools: ["Bash(echo *)", "Read"],
+              disallowedTools: ["Edit"],
+            })
+            const blocked = SkillV2.Info.make({ ...review, name: "blocked", allowedTools: [] })
+            const slashOnly = SkillV2.Info.make({ ...review, name: "deploy", modelInvocable: false })
+            current = [review, blocked, slashOnly]
+            const loaded = yield* executeTool(registry, {
+              sessionID,
+              ...toolIdentity,
+              call: { type: "tool-call", id: "call-review", name: "skill", input: { name: "review", args: '"src/app.ts" HEAD' } },
+            })
+            expect(loaded.type).toBe("text")
+            expect(String(loaded.value)).toContain("Review src/app.ts against HEAD.\nBranch: main")
+            expect(yield* (yield* SkillScope.Service).rules(sessionID)).toEqual([
+              { action: "bash", resource: "echo *", effect: "allow" },
+              { action: "read", resource: "*", effect: "allow" },
+              { action: "edit", resource: "*", effect: "deny" },
+            ])
+            expect(
+              yield* executeTool(registry, {
+                sessionID,
+                ...toolIdentity,
+                call: { type: "tool-call", id: "call-blocked", name: "skill", input: { name: "blocked" } },
+              }),
+            ).toEqual({
+              type: "error",
+              value: "Skill blocked: command `echo main` not pre-approved; add Bash(echo main) to the skill's allowed-tools",
+            })
+            expect(
+              yield* executeTool(registry, {
+                sessionID,
+                ...toolIdentity,
+                call: { type: "tool-call", id: "call-deploy", name: "skill", input: { name: "deploy" } },
+              }),
+            ).toEqual({ type: "error", value: "Unable to load skill deploy" })
           }).pipe(Effect.provide(skillToolLayer))
         }),
       ),

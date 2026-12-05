@@ -21,6 +21,7 @@ import { QuestionV2 } from "../../question"
 import { SystemContext } from "../../system-context/index"
 import { SystemContextRegistry } from "../../system-context/registry"
 import { SkillGuidance } from "../../skill/guidance"
+import { SkillScope } from "../../skill/scope"
 import { ReferenceGuidance } from "../../reference/guidance"
 import { ToolRegistry } from "../../tool/registry"
 import { ToolOutputStore } from "../../tool-output-store"
@@ -106,6 +107,7 @@ const layer = Layer.effect(
     const config = yield* Config.Service
     const snapshots = yield* Snapshot.Service
     const db = (yield* Database.Service).db
+    const skillScope = Option.getOrUndefined(yield* Effect.serviceOption(SkillScope.Service))
     const compaction = SessionCompaction.make({ events, llm, config: yield* config.entries() })
     const getSession = Effect.fn("SessionRunner.getSession")(function* (sessionID: SessionSchema.ID) {
       const session = yield* store.get(sessionID)
@@ -200,7 +202,11 @@ const layer = Layer.effect(
       const entries = yield* SessionHistory.entriesForRunner(db, session.id, system.baselineSeq)
       const context = entries.map((entry) => entry.message)
       const isLastStep = agent.info?.steps !== undefined && currentStep >= agent.info.steps
-      const toolMaterialization = isLastStep ? undefined : yield* tools.materialize(agent.info?.permissions)
+      // inline skills may hide tools (disallowed-tools) until the drain ends
+      const granted = skillScope ? yield* skillScope.rules(session.id) : []
+      const toolMaterialization = isLastStep
+        ? undefined
+        : yield* tools.materialize([...(agent.info?.permissions ?? []), ...granted])
       const promptCacheKey = /^ses_[0-9a-f]{64}$/.test(session.id) ? session.id.slice(4) : session.id
       const request = LLM.request({
         model,
@@ -412,7 +418,9 @@ const layer = Layer.effect(
         shouldRun = yield* SessionInput.hasPending(db, input.sessionID, "queue")
         promotion = shouldRun ? "queue" : undefined
       }
-    })
+    },
+    // inline skill grants end with the drain, whether it finished, failed or was interrupted
+    (effect, input) => (skillScope ? effect.pipe(Effect.ensuring(skillScope.clear(input.sessionID))) : effect))
 
     return Service.of({
       run,
@@ -437,5 +445,6 @@ export const node = makeLocationNode({
     Config.node,
     Snapshot.node,
     Database.node,
+    SkillScope.node,
   ],
 })
