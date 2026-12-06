@@ -114,7 +114,7 @@ Status line: `bake M model` = main agent, its size (S/M/L) and model. While agen
 - **Components first:** bake names the components, interfaces and communication before editing, and writes a short design when there is no recipe. Taster checks code against the recipe's interfaces first; those findings are marked `[interface]`.
 
 - **Recipe mode** (planning) is on by default. Recipes must define components, interfaces and communication before any implementation steps. When you approve a recipe ("recipe ready"), it switches to bake, which turns the steps into todos.
-- **Auto memory:** bake and recipe keep notes for each project in `~/.local/share/opencode/memory/<project id>/` (one fact per file, indexed in `MEMORY.md`). The index is in their system prompt, so what they learned about you and the project carries over to new sessions. `aioven.memory: false` turns it off. Ctrl+T `n` shows the folder, the index and every note.
+- **Auto memory:** bake keeps notes (recipe reads them) for each project in `~/.local/share/opencode/memory/<project id>/` (one fact per file, indexed in `MEMORY.md`). The index is in their system prompt, so what they learned about you and the project carries over to new sessions. `aioven.memory: false` turns it off. Ctrl+T `n` shows the folder, the index and every note.
 - **Compaction keeps the plan:** when a session is compacted, its open todos and recipe file go into the summary, so bake picks up where it was. Set `"aioven": { "idleCompact": { "minutes": 10 } }` to also compact a main session that has been idle 10 minutes, when its last request was at least 50k tokens (`minTokens`). By then the prompt cache has expired, so the next prompt re-reads a summary instead of the whole history. This costs one summary request, and the agent does not resume. `/recap` asks for a short status (goal, done, decisions, open, next) at any time.
 - **Todo nudge:** if bake stops while todos are still open, it gets one short "continue" prompt. It gets at most 2 nudges without progress.
 - **Background subagents** are on by default.
@@ -134,7 +134,7 @@ When `aioven.tiers.large` is set (e.g. `"anthropic/claude-opus-5-5"`), bake and 
 
 - **Enter** on a server: connect or disconnect it. For a server marked "needs login", Enter starts its OAuth login in the browser.
 - **Presets:** Playwright, Context7 and Chrome DevTools.
-- **"+ add a server…":** type `name command args…` (e.g. `db npx -y my-mcp-server`) or `name https://host/mcp`. Tab switches between your global config and this project's config.
+- **"+ add a server…":** type `name command args…` (e.g. `db npx -y my-mcp-server`) or `name https://host/mcp`. It is saved to your global config.
 
 ## MCP tool search
 

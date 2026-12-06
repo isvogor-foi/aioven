@@ -216,6 +216,8 @@ const layer = Layer.effect(
       )
       const last = msgs.at(-1)
       if (!last || last.info.id !== before?.info.id || last.info.role !== "assistant") return
+      // the last message is already a compaction summary: its tokens are the history it replaced
+      if (last.info.summary) return
       if ((yield* status.get(sessionID)).type !== "idle") return
       const tokens = last.info.tokens
       if (tokens.input + tokens.cache.read + tokens.cache.write < (settings.minTokens ?? 50_000)) return
@@ -1196,6 +1198,8 @@ const layer = Layer.effect(
         let step = 0
         let nudgeState = TodoNudge.initial
         let stopFeedback = 0
+        // memory section per agent, read once per run: a memory saved mid-run must not change the prompt (cache)
+        const memoryPrompts = new Map<string, string>()
         let goalChecks = 0
         const session = yield* sessions.get(sessionID).pipe(Effect.orDie)
 
@@ -1457,7 +1461,13 @@ const layer = Layer.effect(
             const memory =
               aiovenConfig?.memory === false || agent.mode === "subagent" || session.parentID
                 ? undefined
-                : yield* Effect.promise(() => AIOvenMemory.system(ctx.project.id))
+                : (memoryPrompts.get(agent.name) ??
+                  (yield* Effect.promise(() =>
+                    AIOvenMemory.system(ctx.project.id, { write: agent.name !== "recipe" }).then((text) => {
+                      memoryPrompts.set(agent.name, text)
+                      return text
+                    }),
+                  )))
             const system = [
               ...(terse ? [terse] : []),
               ...(cbse ? [cbse] : []),

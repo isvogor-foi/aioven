@@ -146,7 +146,7 @@ pub fn render_mcp(f: &mut Frame, area: Rect, app: &App) {
                 styled(format!("add {name}"), c.aqua),
                 styled(format!("  {description} · {}", command.join(" ")), c.muted),
             ]),
-            McpEntry::Add => Line::from(vec![cursor, styled("+ add a server…", c.aqua), styled("  any command or URL, global or project", c.muted)]),
+            McpEntry::Add => Line::from(vec![cursor, styled("+ add a server…", c.aqua), styled("  any command or URL, saved to your global config", c.muted)]),
         };
         lines.push(if selected { line.style(Style::default().bg(c.selected)) } else { line });
     }

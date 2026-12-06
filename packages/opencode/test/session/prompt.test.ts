@@ -1164,7 +1164,8 @@ it.instance(
       yield* llm.text("Summary: said hello.")
       yield* prompt.loop({ sessionID: session.id })
       for (let i = 0; i < 50 && (yield* llm.calls) < 2; i++) yield* Effect.sleep("100 millis")
-      yield* Effect.sleep("300 millis")
+      // three more idle intervals: a summary must not trigger another compaction
+      yield* Effect.sleep("2 seconds")
 
       expect(yield* llm.calls).toBe(2)
       const msgs = yield* MessageV2.filterCompactedEffect(session.id)

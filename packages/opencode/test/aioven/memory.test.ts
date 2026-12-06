@@ -22,3 +22,9 @@ test("a long index is cut to 200 lines", async () => {
   expect(prompt).not.toContain("- line 200")
   expect(prompt).toContain("index truncated")
 })
+
+test("agents that cannot write get the index without save instructions", async () => {
+  const prompt = await AIOvenMemory.system(`test-ro-${Date.now()}`, { write: false })
+  expect(prompt).toContain("bake saves new ones")
+  expect(prompt).not.toContain("Save a memory")
+})

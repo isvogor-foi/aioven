@@ -129,8 +129,9 @@ pub struct App {
     pub memory: Option<crate::overview::Memory>,
     /// `/loop`: (every ms, prompt, next run at ms)
     pub loop_task: Option<(i64, String, i64)>,
-    /// MCP add form: (text "name command…" or "name https://url", project scope?)
-    pub mcp_add: Option<(String, bool)>,
+    /// MCP add form: text "name command…" or "name https://url" (always the global config: the server's
+    /// project-config PATCH writes `config.json`, which project loading never reads)
+    pub mcp_add: Option<String>,
     status_line_at: i64,
     status_line_running: bool,
     pub session_list: Vec<Session>,
@@ -590,24 +591,22 @@ impl App {
                 });
             }
             McpEntry::Preset(name, _, command) => {
-                self.add_mcp(name.to_string(), serde_json::json!({ "type": "local", "command": command }), false);
+                self.add_mcp(name.to_string(), serde_json::json!({ "type": "local", "command": command }));
             }
-            McpEntry::Add => self.mcp_add = Some((String::new(), false)),
+            McpEntry::Add => self.mcp_add = Some(String::new()),
         }
     }
 
-    /// Write an MCP server to the global or project config (that restarts the instance, which starts it), then refresh
-    /// the page until the server reports a status (a first start may download it).
-    fn add_mcp(&mut self, name: String, server: serde_json::Value, project: bool) {
-        let scope = if project { "project" } else { "global" };
-        self.notice = Some(format!("adding {name} to your {scope} config… (a first start may download it)"));
+    /// Write an MCP server to the global config (that restarts the instance, which starts it), then refresh the page
+    /// until the server reports a status (a first start may download it).
+    fn add_mcp(&mut self, name: String, server: serde_json::Value) {
+        self.notice = Some(format!("adding {name} to your global config… (a first start may download it)"));
         let patch = serde_json::json!({ "mcp": { name.clone(): server } });
         let (api, tx) = (self.api.clone(), self.tx.clone());
         tokio::spawn(async move {
-            let saved = if project { api.patch_config(patch).await } else { api.patch_global(patch).await };
-            match saved {
+            match api.patch_global(patch).await {
                 Ok(()) => {
-                    let _ = tx.send(NetMsg::Notice(format!("added {name} to your {scope} config — starting…")));
+                    let _ = tx.send(NetMsg::Notice(format!("added {name} to your global config — starting…")));
                     if let Ok(cfg) = api.config().await {
                         let _ = tx.send(NetMsg::Config(cfg));
                     }
@@ -1640,9 +1639,9 @@ impl App {
                 }
             }
             Action::PopupAccept if self.mcp_add.is_some() => {
-                let (text, project) = self.mcp_add.take().unwrap_or_default();
+                let text = self.mcp_add.take().unwrap_or_default();
                 match parse_mcp_add(&text) {
-                    Some((name, server)) => self.add_mcp(name, server, project),
+                    Some((name, server)) => self.add_mcp(name, server),
                     None => self.notice = Some("type a name, then a command (npx -y pkg) or an https:// URL".into()),
                 }
             }
@@ -1650,13 +1649,12 @@ impl App {
             Action::PopupMove(_) if self.mcp_add.is_some() => {}
             Action::MenuInput(key) if self.mcp_add.is_some() => {
                 use crossterm::event::KeyCode;
-                if let Some((t, project)) = self.mcp_add.as_mut() {
+                if let Some(t) = self.mcp_add.as_mut() {
                     match key.code {
                         KeyCode::Char(c) => t.push(c),
                         KeyCode::Backspace => {
                             t.pop();
                         }
-                        KeyCode::Tab => *project = !*project,
                         _ => {}
                     }
                 }

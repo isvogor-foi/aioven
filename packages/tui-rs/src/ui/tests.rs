@@ -415,7 +415,7 @@ async fn a_dropped_image_path_becomes_a_mention() {
 }
 
 #[tokio::test]
-async fn mcp_add_form_parses_command_or_url_and_toggles_scope() {
+async fn mcp_add_form_parses_command_or_url_and_saves_globally() {
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     assert_eq!(crate::app::parse_mcp_add("ctx npx -y @upstash/context7-mcp"), Some(("ctx".into(), serde_json::json!({ "type": "local", "command": ["npx", "-y", "@upstash/context7-mcp"] }))));
     assert_eq!(crate::app::parse_mcp_add("gh https://api.example.com/mcp"), Some(("gh".into(), serde_json::json!({ "type": "remote", "url": "https://api.example.com/mcp" }))));
@@ -430,12 +430,12 @@ async fn mcp_add_form_parses_command_or_url_and_toggles_scope() {
     a.list_sel = last;
     assert!(screen(&mut a, 160, 30).contains("+ add a server"));
     a.update(Action::ListActivate);
-    assert_eq!(a.mcp_add, Some((String::new(), false)));
-    a.update(Action::Paste("ctx npx -y pkg".into()));
-    a.update(Action::MenuInput(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE)));
+    assert_eq!(a.mcp_add, Some(String::new()));
+    a.update(Action::Paste("ctx npx -y pk".into()));
+    a.update(Action::MenuInput(KeyEvent::new(KeyCode::Char('g'), KeyModifiers::NONE)));
     let s = screen(&mut a, 160, 30);
-    assert!(s.contains("ADD MCP SERVER · scope: project") && s.contains("ctx npx -y pkg"), "{s}");
+    assert!(s.contains("ADD MCP SERVER (global config)") && s.contains("ctx npx -y pkg"), "{s}");
     a.update(Action::PopupAccept);
     assert!(a.mcp_add.is_none());
-    assert!(a.notice.as_deref().is_some_and(|n| n.contains("adding ctx to your project config")), "{:?}", a.notice);
+    assert!(a.notice.as_deref().is_some_and(|n| n.contains("adding ctx to your global config")), "{:?}", a.notice);
 }

@@ -74,10 +74,10 @@ Priority: **P0** now, **P1** next, **P2** later. Size: **S** under a day, **M** 
 
 ### P2: TUI
 - [x] **S** The permission dialog previews edit diffs (16 lines, coloured). Not done: "always for this skill" (grants already lift asks for a skill's `allowed-tools`).
-- [x] **M** MCP page:
+- [ ] **M** MCP page:
   - [x] OAuth login from the page: Enter on a `needs_auth` server starts the login (the server opens the browser);
   - [x] a form to add any server ("+ add a server…": `name command args…` or `name https://url`);
-  - [x] project vs global scope (Tab in the form; project goes through `PATCH /config`). Unit-tested; the live add was not run;
+  - [ ] project vs global scope: the server's project-config PATCH writes `<dir>/config.json`, which project loading never reads (it reads `opencode.json(c)`), so the form saves to the global config only until that is fixed;
   - [x] more presets: Context7 and Chrome DevTools (no key needed). GitHub and Postgres need credentials, so they wait for the add-server form;
   - [x] a persistent enable toggle: Enter saves `mcp.<name>.enabled` for servers in the global config (verified live); project servers change for the run only.
 - [x] **S** A per-skill enable toggle on the skills page (Enter; writes the global `skills.exclude`, Off section turns them back on).
