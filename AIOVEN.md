@@ -46,6 +46,7 @@ Every action has a key made of Enter, Esc, F1 or Ctrl+letter, which works in eve
 | Ctrl+T then `g` / `u` / `s` / `c` / `f` | blueprint / usage / next skill / back to chat / focus panes (`?` = cheatsheet) |
 | Ctrl+T then `p` | permission mode: normal (your config) → ask (edits, bash, web ask first) → accept-edits (edit asks go ahead) → read-only (no edits, bash asks). Shown as `[mode]` in the status line; also in Ctrl+P. Modes never override a deny (recipe stays read-only); resets when the server restarts |
 | Ctrl+T then `r` | rewind: pick one of your prompts (newest first); it and everything after are undone, files included, and the prompt goes back into the input. Ctrl+P → redo restores it until you send a new prompt |
+| Ctrl+V | attach the image on the clipboard (needs `wl-paste`, `xclip` or `pngpaste`); dropping an image file onto the terminal attaches it too |
 | Ctrl+T then `n` | memory: what the agents remember about this project |
 | Ctrl+T then `k` | skills page: this session's skill tree (agent → subagents, skills each used, tokens; `/name` = you ran it with `/`), every skill (inline or ⑂ fork, source, tier, which skills it may call), hidden skills with the reason |
 | Ctrl+T then `m` | MCP page: each server's status and tools; ↑↓ + Enter connects or disconnects (this run only); the `+ add playwright` row saves Playwright to your global config and starts it |

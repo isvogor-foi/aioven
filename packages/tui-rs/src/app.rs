@@ -1269,11 +1269,27 @@ impl App {
                     .for_each(|c| self.update(Action::MenuInput(KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE)))),
                 _ => {
                     self.focus = Focus::Input;
+                    // a dropped file arrives as its path: mention it so it is attached
+                    let text = match dropped_file(&text) {
+                        Some(path) => format!("@{path} "),
+                        None => text,
+                    };
                     self.input.insert_str(text.replace("\r\n", "\n").replace('\r', "\n"));
                     self.popup_sel = 0;
                     self.search_files();
                 }
             },
+            Action::PasteImage => {
+                let path = std::env::temp_dir().join(format!("aioven-paste-{}.png", now_ms()));
+                match clipboard_image(&path) {
+                    Some(()) => {
+                        self.focus = Focus::Input;
+                        self.input.insert_str(format!("@{} ", path.display()));
+                        self.notice = Some("image attached from the clipboard".into());
+                    }
+                    None => self.notice = Some("no image on the clipboard (needs wl-paste, xclip or pngpaste)".into()),
+                }
+            }
             Action::NextTab => {
                 // T43: agent tabs, then blueprint, then usage, then back to the first agent
                 let tabs = self.tabs();
@@ -1763,4 +1779,27 @@ pub fn parse_interval(text: &str) -> Option<i64> {
         "h" => Some(n * 3_600_000),
         _ => None,
     }
+}
+
+/// A paste that is exactly one existing file (drag and drop): its path, unquoted, without `file://`.
+pub fn dropped_file(text: &str) -> Option<String> {
+    let t = text.trim();
+    if t.is_empty() || t.contains('\n') {
+        return None;
+    }
+    let t = t.trim_matches(|c| c == '\'' || c == '"');
+    let t = t.strip_prefix("file://").unwrap_or(t).replace("\\ ", " ");
+    let path = std::path::Path::new(&t);
+    (path.is_absolute() && path.is_file() && !t.contains(' ')).then(|| t.to_string())
+}
+
+/// Save the clipboard image as PNG at `path` with the first clipboard tool that has one.
+fn clipboard_image(path: &std::path::Path) -> Option<()> {
+    let tools: [&[&str]; 3] = [&["wl-paste", "--type", "image/png"], &["xclip", "-selection", "clipboard", "-t", "image/png", "-o"], &["pngpaste", "-"]];
+    tools.iter().find_map(|cmd| {
+        let out = std::process::Command::new(cmd[0]).args(&cmd[1..]).stderr(std::process::Stdio::null()).output().ok()?;
+        // PNG signature: anything else (text, an error) is not an image
+        (out.status.success() && out.stdout.starts_with(b"\x89PNG")).then_some(())?;
+        std::fs::write(path, &out.stdout).ok()
+    })
 }

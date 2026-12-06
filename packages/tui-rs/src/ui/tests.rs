@@ -394,3 +394,22 @@ async fn loop_command_schedules_shows_and_stops() {
     a.update(Action::Send);
     assert_eq!(a.loop_task.as_ref().map(|t| t.0), Some(10_000), "at least 10s");
 }
+
+#[tokio::test]
+async fn a_dropped_image_path_becomes_a_mention() {
+    let file = std::env::temp_dir().join(format!("aioven-drop-{}.png", std::process::id()));
+    std::fs::write(&file, b"\x89PNG").unwrap();
+    let p = file.display().to_string();
+    assert_eq!(crate::app::dropped_file(&p), Some(p.clone()));
+    assert_eq!(crate::app::dropped_file(&format!("'{p}'")), Some(p.clone()));
+    assert_eq!(crate::app::dropped_file(&format!("file://{p}\n")), Some(p.clone()));
+    assert_eq!(crate::app::dropped_file("just some text"), None);
+    assert_eq!(crate::app::dropped_file("/no/such/file.png"), None);
+    let mut a = app(Some(session("ses_1")));
+    a.update(Action::Paste(p.clone()));
+    assert_eq!(a.input_text(), format!("@{p} "));
+    assert_eq!(
+        crate::keys::map_key(crossterm::event::KeyEvent::new(crossterm::event::KeyCode::Char('v'), crossterm::event::KeyModifiers::CONTROL), &a.key_context()),
+        Some(Action::PasteImage)
+    );
+}

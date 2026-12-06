@@ -84,7 +84,7 @@ Priority: **P0** now, **P1** next, **P2** later. Size: **S** under a day, **M** 
 - [x] **S** Dollars for the session (main agent plus its subagents) on the TOKENS BURNED Σ line, when the provider prices the model. Not done: per skill and per tier.
 - [x] **S** Terminal bell when the agent finishes or needs input (`AIOVEN_BELL=0` turns it off). Not done: OS desktop notifications.
 - [x] **S** A configurable status line: `aioven.statusLine.command` runs every `interval` s (default 5, 2 s timeout) with session JSON on stdin (`session_id`, `cwd`, `agent`, `model.id`, `permission_mode`, `cost.total_cost_usd`, `tokens`); its first line replaces the key hints.
-- [ ] **S** Paste images, and @-mention folders and URLs.
+- [x] **S** Images: Ctrl+V attaches the clipboard image (wl-paste, xclip or pngpaste); a dropped file's path becomes an `@path` mention. `@folder` already attaches a directory listing (the server detects directories), and `@https://…` stays in the prompt for webfetch. Not done: paths with spaces.
 
 ### P2: ecosystem
 - [ ] **L** _Deferred: needs a package format and install/trust design._ Plugins: bundle skills, hooks, agents and MCP, install them from git, with namespacing.

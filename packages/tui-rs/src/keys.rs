@@ -89,6 +89,8 @@ pub enum Action {
     CycleMode,
     /// pick a prompt to rewind to (files and conversation)
     Rewind,
+    /// Ctrl+V: attach the clipboard image (wl-paste / xclip / pngpaste)
+    PasteImage,
     /// list pages: move the selection / act on it
     ListMove(i32),
     ListActivate,
@@ -127,6 +129,7 @@ pub const CHEATSHEET: &[(&str, &[(&str, &str)])] = &[
         ("@path", "attach a file"),
         ("paste", "multi-line text stays in the prompt"),
         ("!command", "run a shell command"),
+        ("Ctrl+V", "attach the image on the clipboard; dropping an image file pastes it as @path"),
         ("/loop 5m prompt", "re-send a prompt every interval while idle; /loop stop ends it"),
         ("Ctrl+E", "edit the prompt in $EDITOR"),
         ("Tab / Shift+Tab", "switch bake ⇄ recipe"),
@@ -265,6 +268,7 @@ pub fn map_key(key: KeyEvent, ctx: &KeyContext) -> Option<Action> {
         KeyCode::Char('g') if ctrl => return Some(Action::Blueprint),
         KeyCode::Char('u') if ctrl => return Some(Action::Usage),
         KeyCode::Char('e') if ctrl => return Some(Action::Editor),
+        KeyCode::Char('v') if ctrl => return Some(Action::PasteImage),
         KeyCode::Char('t') if ctrl => return Some(Action::Leader),
         KeyCode::Char('n') if ctrl => return Some(Action::NextTab),
         KeyCode::F(1) => return Some(Action::Cheatsheet),
