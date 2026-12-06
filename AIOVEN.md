@@ -40,6 +40,7 @@ Every action has a key made of Enter, Esc, F1 or Ctrl+letter, which works in eve
 | Ctrl+T then `g` / `u` / `s` / `c` / `f` | blueprint / usage / next skill / back to chat / focus panes (`?` = cheatsheet) |
 | Ctrl+T then `p` | permission mode: normal (your config) → ask (edits, bash, web ask first) → accept-edits (edit asks go ahead) → read-only (no edits, bash asks). Shown as `[mode]` in the status line; also in Ctrl+P. Modes never override a deny (recipe stays read-only); resets when the server restarts |
 | Ctrl+T then `r` | rewind: pick one of your prompts (newest first); it and everything after are undone, files included, and the prompt goes back into the input. Ctrl+P → redo restores it until you send a new prompt |
+| Ctrl+T then `n` | memory: what the agents remember about this project |
 | Ctrl+T then `k` | skills page: this session's skill tree (agent → subagents, skills each used, tokens; `/name` = you ran it with `/`), every skill (inline or ⑂ fork, source, tier, which skills it may call), hidden skills with the reason |
 | Ctrl+T then `m` | MCP page: each server's status and tools; ↑↓ + Enter connects or disconnects (this run only); the `+ add playwright` row saves Playwright to your global config and starts it |
 | Ctrl+N | next tab: agents → blueprint → usage → agents |
@@ -92,7 +93,7 @@ Status line: `bake M model` = main agent, its size (S/M/L) and model. While agen
 - **Components first:** bake names the components, interfaces and communication before editing, and writes a short design when there is no recipe. Taster checks code against the recipe's interfaces first; those findings are marked `[interface]`.
 
 - **Recipe mode** (planning) is on by default. Recipes must define components, interfaces and communication before any implementation steps. When you approve a recipe ("recipe ready"), it switches to bake, which turns the steps into todos.
-- **Auto memory:** bake and recipe keep notes for each project in `~/.local/share/opencode/memory/<project id>/` (one fact per file, indexed in `MEMORY.md`). The index is in their system prompt, so what they learned about you and the project carries over to new sessions. `aioven.memory: false` turns it off.
+- **Auto memory:** bake and recipe keep notes for each project in `~/.local/share/opencode/memory/<project id>/` (one fact per file, indexed in `MEMORY.md`). The index is in their system prompt, so what they learned about you and the project carries over to new sessions. `aioven.memory: false` turns it off. Ctrl+T `n` shows the folder, the index and every note.
 - **Compaction keeps the plan:** when a session is compacted, its open todos and recipe file go into the summary, so bake picks up where it was. `/recap` asks for a short status (goal, done, decisions, open, next) at any time.
 - **Todo nudge:** if bake stops while todos are still open, it gets one short "continue" prompt. It gets at most 2 nudges without progress.
 - **Background subagents** are on by default.

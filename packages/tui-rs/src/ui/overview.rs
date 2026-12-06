@@ -165,3 +165,31 @@ pub fn render_mcp(f: &mut Frame, area: Rect, app: &App) {
     )));
     f.render_widget(Paragraph::new(lines).block(panel(title)).wrap(Wrap { trim: false }), area);
 }
+
+pub fn render_memory(f: &mut Frame, area: Rect, app: &mut App) {
+    let c = Theme::c();
+    let title = "MEMORY · what bake and recipe remember about this project · ↑↓ scroll · edit the files to change it";
+    let Some(m) = app.memory.clone() else {
+        f.render_widget(Paragraph::new(Span::styled("loading memory…", Theme::muted())).block(panel(title)), area);
+        return;
+    };
+    let mut lines: Vec<Line> = vec![Line::from(vec![styled("Folder  ", c.dim), styled(m.dir.clone(), c.code)]), Line::default()];
+    if m.index.trim().is_empty() && m.notes.is_empty() {
+        lines.push(Line::from(Span::styled("  nothing remembered yet — agents save notes as they learn your preferences and project decisions", Theme::muted())));
+    }
+    if !m.index.trim().is_empty() {
+        lines.push(heading("MEMORY.md (in every main agent's system prompt)"));
+        lines.extend(m.index.lines().map(|l| Line::from(styled(format!("  {l}"), c.text))));
+        lines.push(Line::default());
+    }
+    if !m.notes.is_empty() {
+        lines.push(heading(&format!("Notes · {}", m.notes.len())));
+        for (name, body) in &m.notes {
+            lines.push(Line::from(styled(format!("  {name}"), c.aqua)));
+            lines.extend(body.lines().filter(|l| !l.trim().is_empty()).take(8).map(|l| Line::from(styled(format!("    {l}"), c.muted))));
+        }
+    }
+    let max = lines.len().saturating_sub(area.height.saturating_sub(2) as usize);
+    app.list_sel = app.list_sel.min(max);
+    f.render_widget(Paragraph::new(lines).block(panel(title)).scroll((app.list_sel as u16, 0)), area);
+}

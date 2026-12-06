@@ -272,6 +272,9 @@ impl Api {
         list.sort_by_key(|s| std::cmp::Reverse(s.time.updated));
         Ok(list)
     }
+    pub async fn project_current(&self) -> Result<Value> {
+        self.get("/project/current").await
+    }
     pub async fn global_config(&self) -> Result<Value> {
         self.get("/global/config").await
     }

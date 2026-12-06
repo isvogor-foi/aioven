@@ -83,6 +83,8 @@ pub enum Action {
     Skills,
     /// MCP servers page
     Mcp,
+    /// auto memory page
+    Memory,
     /// next permission mode (normal → ask → accept-edits → read-only)
     CycleMode,
     /// pick a prompt to rewind to (files and conversation)
@@ -131,7 +133,7 @@ pub const CHEATSHEET: &[(&str, &[(&str, &str)])] = &[
     ("Tabs", &[
         ("Ctrl+T then 0–9", "agent tab (0 = main)"),
         ("Ctrl+T then g / u / s / c / f", "blueprint / usage / used skill / chat / focus"),
-        ("Ctrl+T then k / m", "all skills + session tree / MCP servers"),
+        ("Ctrl+T then k / m / n", "all skills + session tree / MCP servers / memory notes"),
         ("Ctrl+T then p", "permission mode: normal → ask → accept-edits → read-only"),
         ("Ctrl+T then r", "rewind: pick a prompt, undo it and everything after (files too)"),
         ("Ctrl+N", "next tab (agents → blueprint → usage)"),
@@ -215,6 +217,7 @@ pub fn map_key(key: KeyEvent, ctx: &KeyContext) -> Option<Action> {
             KeyCode::Char('f') => Action::FocusNext,
             KeyCode::Char('k') => Action::Skills,
             KeyCode::Char('m') => Action::Mcp,
+            KeyCode::Char('n') => Action::Memory,
             KeyCode::Char('p') => Action::CycleMode,
             KeyCode::Char('r') => Action::Rewind,
             KeyCode::Char('?') | KeyCode::Char('h') => Action::Cheatsheet,

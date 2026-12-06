@@ -354,3 +354,19 @@ async fn status_line_command_output_replaces_the_hints() {
     let s = screen(&mut a, 160, 30);
     assert!(s.contains(&line) && !s.contains("ctrl+p menu"), "{s}");
 }
+
+#[test]
+fn memory_page_shows_folder_index_and_notes() {
+    let mut a = app(Some(session("ses_1")));
+    a.view = View::Memory;
+    assert!(screen(&mut a, 160, 30).contains("loading memory"));
+    a.memory = Some(crate::overview::Memory { dir: "/d/memory/p1".into(), index: String::new(), notes: vec![] });
+    assert!(screen(&mut a, 160, 30).contains("nothing remembered yet"));
+    a.memory = Some(crate::overview::Memory {
+        dir: "/d/memory/p1".into(),
+        index: "- [Tabs](tabs.md) — prefers tabs".into(),
+        notes: vec![("tabs.md".into(), "---\nname: tabs\n---\nThe user prefers tabs.".into())],
+    });
+    let s = screen(&mut a, 160, 30);
+    assert!(s.contains("/d/memory/p1") && s.contains("prefers tabs") && s.contains("Notes · 1") && s.contains("The user prefers tabs."), "{s}");
+}

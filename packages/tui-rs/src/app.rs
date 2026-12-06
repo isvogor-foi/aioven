@@ -26,6 +26,8 @@ pub enum View {
     Skills,
     /// MCP servers: status, tools, connect/disconnect, presets
     Mcp,
+    /// auto memory: the project's MEMORY.md index and notes (read-only)
+    Memory,
     /// P7: patch of one changed file
     Diff(String),
 }
@@ -63,6 +65,7 @@ pub enum NetMsg {
     Skills(Vec<crate::types::Skill>),
     /// global `skills.exclude`
     SkillsOff(Vec<String>),
+    Memory(crate::overview::Memory),
     /// first stdout line of the `aioven.statusLine` command (None: it failed or printed nothing)
     StatusLine(Option<String>),
     Mode(String),
@@ -120,6 +123,8 @@ pub struct App {
     pub skills_off_loaded: bool,
     /// `aioven.statusLine` output, and when the command last started (ms); `status_line_running` avoids overlap
     pub status_line: Option<String>,
+    /// memory page contents (folder, index, notes)
+    pub memory: Option<crate::overview::Memory>,
     status_line_at: i64,
     status_line_running: bool,
     pub session_list: Vec<Session>,
@@ -218,6 +223,7 @@ impl App {
             skills_off: Vec::new(),
             skills_off_loaded: false,
             status_line: None,
+            memory: None,
             status_line_at: 0,
             status_line_running: false,
             session_list: Vec::new(),
@@ -298,7 +304,7 @@ impl App {
         } else {
             Popup::None
         };
-        KeyContext { modal, in_chat: self.view == View::Chat, focus: self.focus, popup, usage: self.view == View::Usage, diff: matches!(self.view, View::Diff(_)), leader: self.leader, input_empty: self.input_text().is_empty(), list: matches!(self.view, View::Skills | View::Mcp) }
+        KeyContext { modal, in_chat: self.view == View::Chat, focus: self.focus, popup, usage: self.view == View::Usage, diff: matches!(self.view, View::Diff(_)), leader: self.leader, input_empty: self.input_text().is_empty(), list: matches!(self.view, View::Skills | View::Mcp | View::Memory) }
     }
 
     pub fn input_text(&self) -> String {
@@ -890,6 +896,7 @@ impl App {
             Item::Usage => self.update(Action::Usage),
             Item::Skills => self.update(Action::Skills),
             Item::Mcp => self.update(Action::Mcp),
+            Item::Memory => self.update(Action::Memory),
             Item::Mode(mode) => self.set_mode(mode),
             Item::Sessions => self.open_sessions(),
             Item::Cheatsheet => self.update(Action::Cheatsheet),
@@ -1123,6 +1130,7 @@ impl App {
                 }
             }
             NetMsg::Skills(list) => self.store.skills = list,
+            NetMsg::Memory(m) => self.memory = Some(m),
             NetMsg::StatusLine(line) => {
                 self.status_line = line;
                 self.status_line_running = false;
@@ -1418,9 +1426,26 @@ impl App {
                 self.list_sel = 0;
                 self.load_mcp();
             }
+            Action::Memory => {
+                self.view = if self.view == View::Memory { View::Chat } else { View::Memory };
+                self.list_sel = 0;
+                let (api, tx) = (self.api.clone(), self.tx.clone());
+                tokio::spawn(async move {
+                    if let Ok(project) = api.project_current().await {
+                        let id = project.get("id").and_then(|v| v.as_str()).unwrap_or_default().to_string();
+                        let _ = tx.send(NetMsg::Memory(crate::overview::read_memory(&crate::overview::memory_dir(&id))));
+                    }
+                });
+            }
             Action::ListMove(d) => {
                 // MCP: a row; skills: a scroll offset the renderer clamps to the content
-                let last = if self.view == View::Mcp { self.mcp_entries().len() } else { self.skill_toggle_rows().len() }.saturating_sub(1);
+                let last = match self.view {
+                    View::Mcp => self.mcp_entries().len(),
+                    View::Skills => self.skill_toggle_rows().len(),
+                    // memory: a scroll offset the renderer clamps
+                    _ => 10_000,
+                }
+                .saturating_sub(1);
                 self.list_sel = self.list_sel.saturating_add_signed(d as isize).min(last);
             }
             Action::ListActivate if self.view == View::Skills => self.skill_toggle(),

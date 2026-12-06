@@ -168,6 +168,7 @@ pub fn render(f: &mut Frame, app: &mut App) {
         View::Usage => usage::render(f, body[0], app),
         View::Skills => overview::render_skills(f, body[0], app),
         View::Mcp => overview::render_mcp(f, body[0], app),
+        View::Memory => overview::render_memory(f, body[0], app),
         View::Diff(file) => diff::render(f, body[0], app, file),
     }
     sidebar::render(f, body[1], app);

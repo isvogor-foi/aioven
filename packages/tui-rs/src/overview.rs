@@ -170,12 +170,57 @@ pub fn missing_presets(rows: &[McpRow]) -> Vec<&'static (&'static str, &'static 
     PRESETS.iter().filter(|(name, _, _)| !rows.iter().any(|r| r.name == *name)).collect()
 }
 
+/// The memory page: folder, MEMORY.md, and every other note (name, body).
+#[derive(Debug, Clone, Default)]
+pub struct Memory {
+    pub dir: String,
+    pub index: String,
+    pub notes: Vec<(String, String)>,
+}
+
+/// Same folder as the server's `AIOvenMemory.dir`: `$XDG_DATA_HOME/opencode/memory/<projectID>`.
+pub fn memory_dir(project_id: &str) -> String {
+    let data = std::env::var("XDG_DATA_HOME").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| format!("{}/.local/share", std::env::var("HOME").unwrap_or_default()));
+    format!("{data}/opencode/memory/{project_id}")
+}
+
+pub fn read_memory(dir: &str) -> Memory {
+    let index = std::fs::read_to_string(format!("{dir}/MEMORY.md")).unwrap_or_default();
+    let mut notes: Vec<(String, String)> = std::fs::read_dir(dir)
+        .map(|entries| {
+            entries
+                .flatten()
+                .map(|e| e.file_name().to_string_lossy().to_string())
+                .filter(|name| name.ends_with(".md") && name != "MEMORY.md")
+                .map(|name| {
+                    let body = std::fs::read_to_string(format!("{dir}/{name}")).unwrap_or_default();
+                    (name, body)
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    notes.sort();
+    Memory { dir: dir.to_string(), index, notes }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn skill(name: &str, location: &str) -> Skill {
         Skill { name: name.into(), location: location.into(), ..Default::default() }
+    }
+
+    #[test]
+    fn memory_reads_index_and_notes() {
+        let dir = std::env::temp_dir().join(format!("aioven-mem-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("MEMORY.md"), "- [Tabs](tabs.md) — prefers tabs").unwrap();
+        std::fs::write(dir.join("tabs.md"), "The user prefers tabs.").unwrap();
+        let m = read_memory(dir.to_str().unwrap());
+        assert!(m.index.contains("prefers tabs"));
+        assert_eq!(m.notes, vec![("tabs.md".to_string(), "The user prefers tabs.".to_string())]);
+        assert_eq!(read_memory("/nonexistent/x").notes.len(), 0);
     }
 
     #[test]
