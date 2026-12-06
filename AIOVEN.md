@@ -19,6 +19,8 @@ A new session is created only when you send the first prompt, so starting and qu
 
 Piped stdin is added to the prompt, so in CI close it with `</dev/null` when there is nothing to pipe.
 
+**Telemetry:** set `OTEL_EXPORTER_OTLP_ENDPOINT=http://collector:4318` (plus `OTEL_EXPORTER_OTLP_HEADERS` and `OTEL_RESOURCE_ATTRIBUTES` if needed) to send traces and logs over OTLP/HTTP. Spans include sessions, tool calls and model requests.
+
 ## Screen (Ratatui client, default)
 
 `aioven` starts the Ratatui client (`packages/tui-rs`); the old OpenTUI interface was removed. `aioven run "…"` (one-shot, scripts) and `aioven --mini` still use run mode.

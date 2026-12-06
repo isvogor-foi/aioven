@@ -99,7 +99,7 @@ Priority: **P0** now, **P1** next, **P2** later. Size: **S** under a day, **M** 
   - skill-trigger accuracy;
   - a small task suite on your own repos;
   - tokens per verified task as the headline metric.
-- [ ] **S** Export OpenTelemetry (`observability` exists).
+- [x] **S** OpenTelemetry: already built in. Set `OTEL_EXPORTER_OTLP_ENDPOINT` (plus optional `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_RESOURCE_ATTRIBUTES`) to export traces and logs over OTLP/HTTP JSON. Verified live with a mock collector; documented in AIOVEN.md. Not done: metrics.
 - [ ] **L** Retire the legacy runtime once V2 reaches parity.
 
 ## Suggested order
