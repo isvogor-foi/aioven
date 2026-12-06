@@ -47,6 +47,15 @@ export const Info = Schema.Struct({
     description:
       "With more MCP tools than this, the model gets a search tool and loads MCP tools on demand instead of every schema up front (default 15; 0 = always send all)",
   }),
+  statusLine: Schema.optional(
+    Schema.Struct({
+      command: Schema.String,
+      interval: Schema.optional(Schema.Number),
+    }),
+  ).annotate({
+    description:
+      "Terminal status line: a shell command run every `interval` seconds (default 5) with session JSON on stdin; its first stdout line is shown on the right of the status bar",
+  }),
   claudeSettings: Schema.optional(Schema.Boolean).annotate({
     description:
       "Also apply Claude Code settings.json (~/.claude, .claude/settings.json, .claude/settings.local.json): permissions allow/ask/deny and PreToolUse/PostToolUse/Stop hooks",

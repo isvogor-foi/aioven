@@ -37,6 +37,11 @@ pub fn render(f: &mut Frame, area: Rect, app: &App) {
         }
         hints = next;
     }
+    // aioven.statusLine replaces the key hints (F1 still lists the keys)
+    let hints = match &app.status_line {
+        Some(line) => format!(" {} ", line.chars().take(room_for_hints.saturating_sub(2)).collect::<String>()),
+        None => hints,
+    };
     let hints = hints.as_str();
     let retry = match app.wait(&app.viewing) {
         w @ derive::Wait::Retry { .. } => Some(derive::label(&w, app.now)),

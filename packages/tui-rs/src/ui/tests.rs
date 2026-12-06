@@ -332,3 +332,25 @@ fn changing_the_model_mid_session_warns_about_the_cache() {
     crate::store::apply(&mut a.store, ev);
     assert!(a.cache_cost_note().contains("re-reads ~42"), "{}", a.cache_cost_note());
 }
+
+#[tokio::test]
+async fn status_line_command_output_replaces_the_hints() {
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let mut a = App::new(Api::new(url::Url::parse("http://127.0.0.1:1/").unwrap(), "/tmp".into()), Some(session("ses_1")), tx);
+    a.store.config = serde_json::json!({ "aioven": { "statusLine": { "command": "jq -r '\"⎇ \" + .agent' 2>/dev/null || echo fallback" } } });
+    assert_eq!(a.status_line_input()["agent"], "bake");
+    a.status_line_tick();
+    for _ in 0..50 {
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        while let Ok(msg) = rx.try_recv() {
+            a.on_net(msg);
+        }
+        if a.status_line.is_some() {
+            break;
+        }
+    }
+    let line = a.status_line.clone().expect("status line ran");
+    assert!(line == "⎇ bake" || line == "fallback", "{line}");
+    let s = screen(&mut a, 160, 30);
+    assert!(s.contains(&line) && !s.contains("ctrl+p menu"), "{s}");
+}

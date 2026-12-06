@@ -70,6 +70,8 @@ Extras where the terminal supports them: Alt+0–9, and Ctrl+0–9 with the kitt
 
 Status line: `bake M model` = main agent, its size (S/M/L) and model. While agents work it shows `⠋ bake working 12s`.
 
+**Status line:** set `"aioven": { "statusLine": { "command": "…", "interval": 5 } }` to show your own text on the right of the status bar, in place of the key hints. The command runs every `interval` seconds with JSON on stdin (`session_id`, `cwd`, `agent`, `model.id`, `permission_mode`, `cost.total_cost_usd`, `tokens`), and its first output line is shown. Example: `"command": "echo \"⎇ $(git branch --show-current)\""`.
+
 ## Agents
 
 | Agent | Kind | Default tier | Job |

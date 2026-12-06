@@ -81,7 +81,7 @@ Priority: **P0** now, **P1** next, **P2** later. Size: **S** under a day, **M** 
 - [x] **S** A per-skill enable toggle on the skills page (Enter; writes the global `skills.exclude`, Off section turns them back on).
 - [x] **S** Dollars for the session (main agent plus its subagents) on the TOKENS BURNED Σ line, when the provider prices the model. Not done: per skill and per tier.
 - [x] **S** Terminal bell when the agent finishes or needs input (`AIOVEN_BELL=0` turns it off). Not done: OS desktop notifications.
-- [ ] **S** A configurable status line.
+- [x] **S** A configurable status line: `aioven.statusLine.command` runs every `interval` s (default 5, 2 s timeout) with session JSON on stdin (`session_id`, `cwd`, `agent`, `model.id`, `permission_mode`, `cost.total_cost_usd`, `tokens`); its first line replaces the key hints.
 - [ ] **S** Paste images, and @-mention folders and URLs.
 
 ### P2: ecosystem

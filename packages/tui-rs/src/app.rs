@@ -63,6 +63,8 @@ pub enum NetMsg {
     Skills(Vec<crate::types::Skill>),
     /// global `skills.exclude`
     SkillsOff(Vec<String>),
+    /// first stdout line of the `aioven.statusLine` command (None: it failed or printed nothing)
+    StatusLine(Option<String>),
     Mode(String),
     Mcp { status: std::collections::HashMap<String, crate::types::McpState>, tools: std::collections::HashMap<String, Vec<String>> },
     Error(String),
@@ -116,6 +118,10 @@ pub struct App {
     pub skills_off: Vec<String>,
     /// set once the global list is read; toggling before that would overwrite it (arrays are replaced on patch)
     pub skills_off_loaded: bool,
+    /// `aioven.statusLine` output, and when the command last started (ms); `status_line_running` avoids overlap
+    pub status_line: Option<String>,
+    status_line_at: i64,
+    status_line_running: bool,
     pub session_list: Vec<Session>,
     /// P3: (query, matches) of the last "@file" search
     pub file_matches: (String, Vec<String>),
@@ -211,6 +217,9 @@ impl App {
             bell: false,
             skills_off: Vec::new(),
             skills_off_loaded: false,
+            status_line: None,
+            status_line_at: 0,
+            status_line_running: false,
             session_list: Vec::new(),
             file_matches: (String::new(), Vec::new()),
             variant: None,
@@ -632,6 +641,41 @@ impl App {
     pub fn load_mcp(&self) {
         let (api, tx) = (self.api.clone(), self.tx.clone());
         tokio::spawn(async move { send_mcp(&api, &tx).await });
+    }
+
+    /// Run `aioven.statusLine.command` when its interval has passed (called on every 100 ms tick).
+    pub fn status_line_tick(&mut self) {
+        let Some(cfg) = self.store.config.pointer("/aioven/statusLine").cloned() else {
+            self.status_line = None;
+            return;
+        };
+        let Some(command) = cfg.get("command").and_then(|c| c.as_str()).map(String::from) else { return };
+        let interval = cfg.get("interval").and_then(|v| v.as_f64()).unwrap_or(5.0).max(1.0);
+        let now = now_ms();
+        if self.status_line_running || (now - self.status_line_at) < (interval * 1000.0) as i64 {
+            return;
+        }
+        self.status_line_at = now;
+        self.status_line_running = true;
+        let input = self.status_line_input().to_string();
+        let (tx, dir) = (self.tx.clone(), self.api.directory().to_string());
+        tokio::spawn(async move {
+            let _ = tx.send(NetMsg::StatusLine(run_status_line(&command, &dir, &input).await));
+        });
+    }
+
+    /// What the status-line command gets on stdin (Claude Code-like fields).
+    pub fn status_line_input(&self) -> serde_json::Value {
+        let u = derive::usage(&self.store, &self.root);
+        serde_json::json!({
+            "session_id": self.root,
+            "cwd": self.api.directory(),
+            "agent": self.agent,
+            "model": { "id": derive::model_name(&self.store, &self.root).unwrap_or_default() },
+            "permission_mode": self.perm_mode,
+            "cost": { "total_cost_usd": self.tabs().iter().map(|id| derive::cost(&self.store, id)).sum::<f64>() },
+            "tokens": { "input": u.input, "output": u.output, "cache_read": u.cache_read, "cache_write": u.cache_write },
+        })
     }
 
     /// Mid-session model or system-prompt changes miss the provider's prompt cache once: say how much is re-read.
@@ -1079,6 +1123,10 @@ impl App {
                 }
             }
             NetMsg::Skills(list) => self.store.skills = list,
+            NetMsg::StatusLine(line) => {
+                self.status_line = line;
+                self.status_line_running = false;
+            }
             NetMsg::SkillsOff(list) => {
                 self.skills_off = list;
                 self.skills_off_loaded = true;
@@ -1610,4 +1658,24 @@ impl App {
     pub fn wait(&self, id: &str) -> Wait {
         derive::wait_of(&self.store, id)
     }
+}
+
+/// Run the status-line command (2 s limit) and keep its first non-empty stdout line.
+async fn run_status_line(command: &str, dir: &str, input: &str) -> Option<String> {
+    use tokio::io::AsyncWriteExt;
+    let mut child = tokio::process::Command::new("sh")
+        .arg("-c")
+        .arg(command)
+        .current_dir(dir)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .kill_on_drop(true)
+        .spawn()
+        .ok()?;
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(input.as_bytes()).await;
+    }
+    let out = tokio::time::timeout(std::time::Duration::from_secs(2), child.wait_with_output()).await.ok()?.ok()?;
+    String::from_utf8_lossy(&out.stdout).lines().map(str::trim).find(|l| !l.is_empty()).map(String::from)
 }

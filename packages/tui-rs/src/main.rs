@@ -240,7 +240,7 @@ async fn run(
                 StreamMsg::Disconnected(e) => app.notice = Some(format!("reconnecting… {e}")),
             },
             Some(msg) = net_rx.recv() => app.on_net(msg),
-            _ = tick.tick() => {}
+            _ = tick.tick() => app.status_line_tick(),
         }
         if app.quit {
             return Ok(());
