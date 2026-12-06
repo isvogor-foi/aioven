@@ -1149,6 +1149,32 @@ it.instance(
   30_000,
 )
 
+it.instance(
+  "idle compaction summarises a large idle session once, without continuing the agent",
+  () =>
+    Effect.gen(function* () {
+      const { llm } = yield* useServerConfig((url) => ({
+        ...providerCfg(url),
+        aioven: { idleCompact: { minutes: 0.01, minTokens: 0 } },
+      }))
+      const prompt = yield* SessionPrompt.Service
+      const session = yield* (yield* Session.Service).create({ title: "Idle" })
+      yield* prompt.prompt({ sessionID: session.id, agent: "bake", noReply: true, parts: [{ type: "text", text: "hi" }] })
+      yield* llm.text("hello")
+      yield* llm.text("Summary: said hello.")
+      yield* prompt.loop({ sessionID: session.id })
+      for (let i = 0; i < 50 && (yield* llm.calls) < 2; i++) yield* Effect.sleep("100 millis")
+      yield* Effect.sleep("300 millis")
+
+      expect(yield* llm.calls).toBe(2)
+      const msgs = yield* MessageV2.filterCompactedEffect(session.id)
+      expect(msgs.some((msg) => msg.info.role === "assistant" && msg.info.summary)).toBe(true)
+      // no synthetic "continue" prompt after an idle compaction
+      expect(JSON.stringify(msgs)).not.toContain("Continue if you have next steps")
+    }),
+  30_000,
+)
+
 it.instance("loop continues when finish is stop but assistant has tool parts", () =>
   Effect.gen(function* () {
     const { llm } = yield* useServerConfig(providerCfg)

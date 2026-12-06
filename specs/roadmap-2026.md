@@ -53,9 +53,9 @@ Priority: **P0** now, **P1** next, **P2** later. Size: **S** under a day, **M** 
   - [x] notes: per-project folder `<data>/memory/<projectID>/` with a `MEMORY.md` index (first 200 lines in main agents' system prompt), written with the normal tools; `aioven.memory: false` turns it off;
   - [x] a memory page in the TUI (Ctrl+T `n`, Ctrl+P → Memory): folder, index and notes, read-only (verified live).
 - [x] **S** Trim large tool output: already there (legacy `tool/truncate.ts` and V2 `ToolOutputStore` cap output at 2,000 lines / 50 KB and save the full text to a file the agent can read).
-- [ ] **M** Compaction:
+- [x] **M** Compaction:
   - [x] keep the recipe and open todos across a compaction (the summary prompt is told to keep them verbatim and to name the recipe file). The blueprint is derived from the recipe, so it follows;
-  - [ ] idle compaction;
+  - [x] idle compaction, opt-in: `aioven.idleCompact: { minutes, minTokens? }` summarises a main session that stayed idle (cache cold) with a large last request; like /compact, no auto-continue;
   - [x] a `/recap` command (goal, done, decisions, open, next; no tools).
 - [x] **S** Cache hygiene: changing the model, an agent's model or the caveman level mid-session says how many tokens the next request re-reads uncached. The system prefix stays stable (guarded by `test/aioven/cache-safety.test.ts`). Known one-off misses: an MCP tool-search load (tool list changes) and `allowed-tools` grants.
 

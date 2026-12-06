@@ -56,6 +56,15 @@ export const Info = Schema.Struct({
     description:
       "Terminal status line: a shell command run every `interval` seconds (default 5) with session JSON on stdin; its first stdout line is shown on the right of the status bar",
   }),
+  idleCompact: Schema.optional(
+    Schema.Struct({
+      minutes: Schema.Number,
+      minTokens: Schema.optional(Schema.Number),
+    }),
+  ).annotate({
+    description:
+      "Compact a main session after it has been idle this many minutes (the prompt cache has expired by then) if its last request was at least minTokens (default 50000). Costs one summary request; off by default",
+  }),
   memory: Schema.optional(Schema.Boolean).annotate({
     description: "Auto memory: main agents keep notes for this project in a memory folder with a MEMORY.md index (default true)",
   }),

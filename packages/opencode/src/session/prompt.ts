@@ -49,7 +49,7 @@ import { Truncate } from "@/tool/truncate"
 import { Image } from "@/image/image"
 import { decodeDataUrl } from "@/util/data-url"
 import { Process } from "@/util/process"
-import { Cause, Effect, Exit, Latch, Layer, Option, Scope, Context, Schema, Types } from "effect"
+import { Cause, Duration, Effect, Exit, Latch, Layer, Option, Scope, Context, Schema, Types } from "effect"
 import { InstanceState } from "@/effect/instance-state"
 import { TaskTool, type TaskPromptOps } from "@/tool/task"
 import { SessionRunState } from "./run-state"
@@ -199,6 +199,33 @@ const layer = Layer.effect(
     })
 
     /** Ask a small model whether the goal holds, from the recent conversation. Errors count as met (never loop on them). */
+    /**
+     * aioven.idleCompact: once the prompt cache has gone cold, summarise a large idle session so the next prompt
+     * re-reads a summary instead of the whole history. Like /compact (no auto-continue); skipped if anything happened.
+     */
+    const compactWhenIdle = Effect.fn("SessionPrompt.compactWhenIdle")(function* (
+      sessionID: SessionID,
+      settings: { minutes: number; minTokens?: number },
+    ) {
+      const before = (yield* MessageV2.filterCompactedEffect(sessionID).pipe(
+        Effect.provideService(Database.Service, database),
+      )).at(-1)
+      yield* Effect.sleep(Duration.millis(Math.max(0, settings.minutes) * 60_000))
+      const msgs = yield* MessageV2.filterCompactedEffect(sessionID).pipe(
+        Effect.provideService(Database.Service, database),
+      )
+      const last = msgs.at(-1)
+      if (!last || last.info.id !== before?.info.id || last.info.role !== "assistant") return
+      if ((yield* status.get(sessionID)).type !== "idle") return
+      const tokens = last.info.tokens
+      if (tokens.input + tokens.cache.read + tokens.cache.write < (settings.minTokens ?? 50_000)) return
+      const user = msgs.findLast((msg) => msg.info.role === "user")?.info
+      if (user?.role !== "user") return
+      yield* Effect.logInfo("idle compaction", { "session.id": sessionID })
+      yield* compaction.create({ sessionID, agent: user.agent, model: user.model, auto: false })
+      yield* loop({ sessionID })
+    })
+
     /** advisor tool: the large tier reads the whole conversation and answers the agent's question. */
     const advise = Effect.fn("SessionPrompt.advise")(function* (input: {
       large: string
@@ -1511,6 +1538,8 @@ const layer = Layer.effect(
         }
 
         yield* compaction.prune({ sessionID }).pipe(Effect.ignore, Effect.forkIn(scope))
+        const idleCompact = session.parentID ? undefined : (yield* config.get()).aioven?.idleCompact
+        if (idleCompact) yield* compactWhenIdle(sessionID, idleCompact).pipe(Effect.ignore, Effect.forkIn(scope))
         return yield* lastAssistant(sessionID)
       },
     )
