@@ -105,7 +105,8 @@ function defer<T>() {
 
 const waitFor = <A>(check: Effect.Effect<A | undefined>, message: string) =>
   Effect.gen(function* () {
-    const stop = Date.now() + 500
+    // returns as soon as the check passes; the long deadline only matters when the machine is loaded
+    const stop = Date.now() + 10_000
     while (Date.now() < stop) {
       const value = yield* check
       if (value !== undefined) return value

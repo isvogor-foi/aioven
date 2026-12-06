@@ -92,7 +92,7 @@ Priority: **P0** now, **P1** next, **P2** later. Size: **S** under a day, **M** 
 - [x] **S** Editor integration through ACP: already there (`opencode acp`).
 
 ### P2: engineering health
-- [ ] **S** Fix the flaky `httpapi-listen` tests and the 5 s timeouts under load.
+- [x] **S** Flaky tests: the processor tests waited only 500 ms for the first streamed part and then hung until cleanup under load; the deadline is now 10 s (it returns as soon as the part arrives). `bun run test` already uses a 30 s timeout (the 5 s ones came from running `bun test` directly). `httpapi-listen` passed 3 runs in a row.
 - [ ] **M** Evals:
   - skill-trigger accuracy;
   - a small task suite on your own repos;
