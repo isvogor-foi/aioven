@@ -11,8 +11,14 @@ use crate::app::{App, Dialog};
 use crate::derive;
 
 fn show(f: &mut Frame, area: Rect, title: &str, lines: Vec<Line>, accent: ratatui::style::Color) {
-    let h = lines.len() as u16 + 2;
-    let rect = centered(area, 64, h);
+    show_wide(f, area, 64, title, lines, accent)
+}
+
+/// A dialog tall enough for its lines after wrapping, so the last ones (the key hints) are never cut off.
+fn show_wide(f: &mut Frame, area: Rect, width: u16, title: &str, lines: Vec<Line>, accent: ratatui::style::Color) {
+    let inner = width.min(area.width.saturating_sub(2)).saturating_sub(2).max(1) as usize;
+    let h = lines.iter().map(|l| wrapped_rows(&l.to_string(), inner)).sum::<usize>() as u16 + 2;
+    let rect = centered(area, width, h);
     f.render_widget(Clear, rect);
     f.render_widget(
         Paragraph::new(lines)
@@ -20,6 +26,22 @@ fn show(f: &mut Frame, area: Rect, title: &str, lines: Vec<Line>, accent: ratatu
             .block(panel(title).border_style(Style::default().fg(accent)).style(Style::default().bg(Theme::c().panel))),
         rect,
     );
+}
+
+/// Rows a line takes when word-wrapped to `width` (a word longer than the width is split).
+fn wrapped_rows(text: &str, width: usize) -> usize {
+    let (mut rows, mut col) = (1, 0);
+    for word in text.split(' ') {
+        let len = word.chars().count();
+        let need = if col == 0 { len } else { col + 1 + len };
+        if need <= width {
+            col = need;
+            continue;
+        }
+        rows += usize::from(col > 0) + len.saturating_sub(1) / width;
+        col = if len == 0 { 0 } else { (len - 1) % width + 1 };
+    }
+    rows
 }
 
 fn keys(k: &[(&str, &str)]) -> Line<'static> {
@@ -78,19 +100,56 @@ pub fn render(f: &mut Frame, area: Rect, app: &App) {
         return;
     }
     if let Some(q) = app.pending_question() {
-        let Some(info) = q.questions.first() else { return };
-        let mut lines = vec![Line::from(Span::styled(info.question.clone(), Theme::text())), Line::default()];
+        let draft = app.question_progress();
+        let Some(info) = q.questions.get(draft.step) else { return };
+        let c = Theme::c();
+        let multiple = info.multiple == Some(true);
+        let mut lines = Vec::new();
+        if q.questions.len() > 1 {
+            lines.push(Line::from(Span::styled(format!("question {} of {}", draft.step + 1, q.questions.len()), Theme::muted())));
+        }
+        lines.push(Line::from(Span::styled(info.question.clone(), Theme::text())));
+        lines.push(Line::default());
         for (i, o) in info.options.iter().enumerate() {
             let sel = i == app.question_sel;
-            let style = if sel { Style::default().fg(Theme::c().text).bg(Theme::c().selected).add_modifier(Modifier::BOLD) } else { Theme::muted() };
+            let style = if sel { Style::default().fg(c.text).bg(c.selected).add_modifier(Modifier::BOLD) } else { Theme::text() };
+            let mark = match (multiple, draft.picked.contains(&i)) {
+                (true, true) => "[x] ",
+                (true, false) => "[ ] ",
+                _ => "",
+            };
             lines.push(Line::from(vec![
                 Span::styled(if sel { " ▸ " } else { "   " }, style),
-                Span::styled(o.label.clone(), style),
+                Span::styled(format!("{mark}{}", o.label), style),
                 Span::styled(if o.description.is_empty() { String::new() } else { format!("  {}", o.description) }, Theme::muted()),
             ]));
         }
+        if let Some(row) = info.custom_row() {
+            let sel = row == app.question_sel;
+            let style = if sel { Style::default().fg(c.text).bg(c.selected).add_modifier(Modifier::BOLD) } else { Theme::muted() };
+            let mut spans = vec![Span::styled(if sel { " ▸ " } else { "   " }, style)];
+            if draft.text.is_empty() && !sel {
+                spans.push(Span::styled("type your own answer…", style));
+            }
+            if !draft.text.is_empty() || sel {
+                spans.push(Span::styled(draft.text.clone(), Theme::text()));
+            }
+            if sel {
+                spans.push(Span::styled("▏", Style::default().fg(c.aqua)));
+            }
+            lines.push(Line::from(spans));
+        }
         lines.push(Line::default());
-        lines.push(keys(&[("↑↓", "choose"), ("⏎", "answer"), ("esc", "dismiss")]));
-        show(f, area, if info.header.is_empty() { "QUESTION" } else { &info.header }, lines, Theme::c().aqua);
+        let mut hints = vec![("↑↓", "choose")];
+        if multiple {
+            hints.push(("space", "tick"));
+        }
+        if info.custom_row().is_some() {
+            hints.push(("type", "own answer"));
+        }
+        hints.push(("⏎", if draft.step + 1 < q.questions.len() { "next" } else { "answer" }));
+        hints.push(("esc", "dismiss"));
+        lines.push(keys(&hints));
+        show_wide(f, area, 90, if info.header.is_empty() { "QUESTION" } else { &info.header }, lines, c.aqua);
     }
 }

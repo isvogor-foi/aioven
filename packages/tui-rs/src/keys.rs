@@ -70,6 +70,8 @@ pub enum Action {
     QuestionMove(i8),
     QuestionAnswer,
     QuestionReject,
+    /// typed text, Space (multi-select toggle) or Backspace in the question dialog
+    QuestionInput(KeyEvent),
     ToggleAgent,
     ToggleDetail,
     ScrollChat(i16),
@@ -158,6 +160,7 @@ pub const CHEATSHEET: &[(&str, &[(&str, &str)])] = &[
         ("Ctrl+X", "stop all agents (asks)"),
         ("Ctrl+B", "move running subagents to the background"),
         ("y / a / n", "permission: once / always / reject"),
+        ("↑↓ · type · space · Enter", "question: pick an option, type your own, tick (multiple choice), answer"),
     ]),
     ("Menus", &[
         ("Ctrl+P", "menu: models, sessions, connect, theme, …"),
@@ -205,6 +208,7 @@ pub fn map_key(key: KeyEvent, ctx: &KeyContext) -> Option<Action> {
                 KeyCode::Down => Some(Action::QuestionMove(1)),
                 KeyCode::Enter => Some(Action::QuestionAnswer),
                 KeyCode::Esc => Some(Action::QuestionReject),
+                KeyCode::Char(_) | KeyCode::Backspace if !ctrl && !alt => Some(Action::QuestionInput(key)),
                 _ => None,
             };
         }
@@ -328,7 +332,14 @@ pub fn map_key(key: KeyEvent, ctx: &KeyContext) -> Option<Action> {
 
 /// T45: pasted text; ignored under a modal or the cheatsheet so it can't answer a prompt by accident.
 pub fn map_paste(text: String, ctx: &KeyContext) -> Option<Action> {
-    if ctx.modal != Modal::None || ctx.popup == Popup::Cheatsheet || text.is_empty() {
+    if text.is_empty() || ctx.popup == Popup::Cheatsheet {
+        return None;
+    }
+    // pasting into a question types the answer
+    if ctx.modal == Modal::Question {
+        return Some(Action::Paste(text));
+    }
+    if ctx.modal != Modal::None {
         return None;
     }
     Some(Action::Paste(text))

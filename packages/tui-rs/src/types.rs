@@ -322,6 +322,19 @@ pub struct QuestionInfo {
     pub options: Vec<QuestionOption>,
     #[serde(default)]
     pub multiple: Option<bool>,
+    /// typing your own answer is allowed unless this is `false`
+    #[serde(default)]
+    pub custom: Option<bool>,
+}
+
+impl QuestionInfo {
+    /// Index of the "type your own answer" row (after the options), if typing is allowed.
+    pub fn custom_row(&self) -> Option<usize> {
+        (self.custom != Some(false) || self.options.is_empty()).then_some(self.options.len())
+    }
+    pub fn rows(&self) -> usize {
+        self.options.len() + usize::from(self.custom_row().is_some())
+    }
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]

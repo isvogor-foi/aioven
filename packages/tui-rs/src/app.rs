@@ -73,6 +73,18 @@ pub enum NetMsg {
     Error(String),
 }
 
+/// Answers given so far to a multi-question request, and the current question's selection.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct QuestionDraft {
+    pub id: String,
+    pub step: usize,
+    pub answers: Vec<Vec<String>>,
+    /// option indexes toggled with Space (multiple choice)
+    pub picked: Vec<usize>,
+    /// the typed answer
+    pub text: String,
+}
+
 pub enum McpEntry {
     Server(crate::overview::McpRow),
     /// name, description, command
@@ -108,6 +120,8 @@ pub struct App {
     pub quit: bool,
     pub notice: Option<String>,
     pub question_sel: usize,
+    /// progress on the pending question request (several questions are answered one after another)
+    pub question_draft: QuestionDraft,
     pub input: TextArea<'static>,
     pub recipe: Option<String>,
     pub now: i64,
@@ -219,6 +233,7 @@ impl App {
             quit: false,
             notice: None,
             question_sel: 0,
+            question_draft: QuestionDraft::default(),
             input,
             recipe: None,
             now: now_ms(),
@@ -277,6 +292,26 @@ impl App {
     pub fn pending_permission(&self) -> Option<&PermissionRequest> {
         let tabs = self.tabs();
         tabs.iter().find_map(|id| self.store.permissions.get(id).and_then(|l| l.first()))
+    }
+
+    /// The draft for the pending question request; empty when it belongs to another request.
+    pub fn question_progress(&self) -> QuestionDraft {
+        match self.pending_question() {
+            Some(q) if q.id == self.question_draft.id => self.question_draft.clone(),
+            Some(q) => QuestionDraft { id: q.id.clone(), ..Default::default() },
+            None => QuestionDraft::default(),
+        }
+    }
+
+    /// The pending request and its current question, after resetting a draft left over from another request.
+    fn question_step(&mut self) -> Option<(QuestionRequest, QuestionInfo)> {
+        let q = self.pending_question()?.clone();
+        if self.question_draft.id != q.id {
+            self.question_draft = QuestionDraft { id: q.id.clone(), ..Default::default() };
+            self.question_sel = 0;
+        }
+        let info = q.questions.get(self.question_draft.step)?.clone();
+        Some((q, info))
     }
 
     pub fn pending_question(&self) -> Option<&QuestionRequest> {
@@ -1286,6 +1321,10 @@ impl App {
             // the renderer clamps the scroll to what overflows
             Action::PopupMove(d) if self.cheatsheet => self.cheatsheet_scroll = (self.cheatsheet_scroll as i32 + d as i32).clamp(0, 200) as u16,
             Action::Newline => self.input.insert_newline(),
+            Action::Paste(text) if self.key_context().modal == Modal::Question => text
+                .chars()
+                .filter(|c| !c.is_control())
+                .for_each(|c| self.update(Action::QuestionInput(KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE)))),
             Action::Paste(text) => match self.key_context().popup {
                 // query-style popups (menu filter, API key, session search, rename) take one line
                 Popup::Menu | Popup::Connect | Popup::Sessions | Popup::Rename | Popup::AgentModels | Popup::McpAdd => text
@@ -1456,26 +1495,76 @@ impl App {
                 }
             }
             Action::QuestionMove(d) => {
-                let n = self.pending_question().and_then(|q| q.questions.first()).map_or(0, |q| q.options.len());
+                let Some((_, info)) = self.question_step() else { return };
+                let n = info.rows();
                 if n > 0 {
                     self.question_sel = (self.question_sel as i64 + d as i64).rem_euclid(n as i64) as usize;
                 }
             }
-            Action::QuestionAnswer => {
-                let Some(q) = self.pending_question() else { return };
-                let label = q.questions.first().and_then(|i| i.options.get(self.question_sel)).map(|o| o.label.clone());
-                let (api, id, session) = (self.api.clone(), q.id.clone(), q.session_id.clone());
-                self.question_sel = 0;
-                store::apply(&mut self.store, Event::QuestionDone { session_id: session, request_id: id.clone() });
-                if let Some(label) = label {
-                    self.spawn(async move { api.question_reply(&id, vec![vec![label]]).await });
+            Action::QuestionInput(key) => {
+                let Some((_, info)) = self.question_step() else { return };
+                let on_custom = info.custom_row() == Some(self.question_sel);
+                match key.code {
+                    KeyCode::Char(' ') if info.multiple == Some(true) && !on_custom => {
+                        let picked = &mut self.question_draft.picked;
+                        match picked.iter().position(|i| *i == self.question_sel) {
+                            Some(at) => {
+                                picked.remove(at);
+                            }
+                            None => picked.push(self.question_sel),
+                        }
+                    }
+                    // typing anywhere moves to the "type your own answer" row
+                    KeyCode::Char(c) => {
+                        if let Some(row) = info.custom_row() {
+                            self.question_sel = row;
+                            self.question_draft.text.push(c);
+                        }
+                    }
+                    KeyCode::Backspace if on_custom => {
+                        self.question_draft.text.pop();
+                    }
+                    _ => {}
                 }
             }
-            Action::QuestionReject => {
-                if let Some(id) = self.pending_question().map(|q| q.id.clone()) {
-                    let api = self.api.clone();
-                    self.spawn(async move { api.question_reject(&id).await });
+            Action::QuestionAnswer => {
+                let Some((q, info)) = self.question_step() else { return };
+                let on_custom = info.custom_row() == Some(self.question_sel);
+                let mut picked = self.question_draft.picked.clone();
+                picked.sort_unstable();
+                let mut answer: Vec<String> =
+                    if info.multiple == Some(true) { picked.iter().filter_map(|i| info.options.get(*i)).map(|o| o.label.clone()).collect() } else { Vec::new() };
+                let typed = self.question_draft.text.trim().to_string();
+                if on_custom && !typed.is_empty() {
+                    answer.push(typed);
                 }
+                if !on_custom && answer.is_empty() {
+                    answer.extend(info.options.get(self.question_sel).map(|o| o.label.clone()));
+                }
+                if answer.is_empty() {
+                    self.notice = Some("type an answer, or pick an option with ↑↓".into());
+                    return;
+                }
+                self.question_draft.answers.push(answer);
+                self.question_draft.step += 1;
+                self.question_draft.picked.clear();
+                self.question_draft.text.clear();
+                self.question_sel = 0;
+                if self.question_draft.step < q.questions.len() {
+                    return;
+                }
+                let answers = std::mem::take(&mut self.question_draft).answers;
+                store::apply(&mut self.store, Event::QuestionDone { session_id: q.session_id.clone(), request_id: q.id.clone() });
+                let api = self.api.clone();
+                self.spawn(async move { api.question_reply(&q.id, answers).await });
+            }
+            Action::QuestionReject => {
+                let Some(q) = self.pending_question().cloned() else { return };
+                self.question_draft = QuestionDraft::default();
+                self.question_sel = 0;
+                store::apply(&mut self.store, Event::QuestionDone { session_id: q.session_id.clone(), request_id: q.id.clone() });
+                let api = self.api.clone();
+                self.spawn(async move { api.question_reject(&q.id).await });
             }
             Action::ToggleAgent => self.agent = if self.agent == "bake" { "recipe".into() } else { "bake".into() },
             Action::ToggleDetail => self.compact = !self.compact,

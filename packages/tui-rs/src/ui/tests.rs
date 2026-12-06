@@ -439,3 +439,66 @@ async fn mcp_add_form_parses_command_or_url_and_saves_globally() {
     assert!(a.mcp_add.is_none());
     assert!(a.notice.as_deref().is_some_and(|n| n.contains("adding ctx to your global config")), "{:?}", a.notice);
 }
+
+#[tokio::test]
+async fn question_dialog_answers_every_question_with_options_typing_and_ticks() {
+    use crate::types::{QuestionInfo, QuestionOption, QuestionRequest};
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    let opt = |l: &str| QuestionOption { label: l.into(), description: "a fairly long description that makes the option wrap in the dialog".into() };
+    let long = "Which of these approaches should the oven use for the crust, given that the dough was proofed overnight and the stone is cold? ".repeat(2);
+    let mut a = app(Some(session("ses_1")));
+    a.store.questions.insert(
+        "ses_1".into(),
+        vec![QuestionRequest {
+            id: "que_1".into(),
+            session_id: "ses_1".into(),
+            questions: vec![
+                QuestionInfo { question: long.clone(), header: "Crust".into(), options: vec![opt("Thin"), opt("Thick")], ..Default::default() },
+                QuestionInfo { question: "Name it".into(), header: "Name".into(), options: vec![opt("Margherita")], ..Default::default() },
+                QuestionInfo { question: "Toppings".into(), header: "Toppings".into(), options: vec![opt("Basil"), opt("Olives"), opt("Chili")], multiple: Some(true), custom: Some(false) },
+            ],
+        }],
+    );
+    let key = |c: KeyCode| KeyEvent::new(c, KeyModifiers::NONE);
+    let ctx = a.key_context();
+    assert_eq!(crate::keys::map_key(key(KeyCode::Char('x')), &ctx), Some(Action::QuestionInput(key(KeyCode::Char('x')))));
+
+    // long text wraps: the key hints (last line) must still be on screen
+    let s = screen(&mut a, 120, 40);
+    assert!(s.contains("question 1 of 3") && s.contains("Thick") && s.contains("type your own answer") && s.contains("next"), "{s}");
+
+    // 1: pick the second option
+    a.update(Action::QuestionMove(1));
+    a.update(Action::QuestionAnswer);
+    // 2: type an answer (typing jumps to the custom row), with a typo fixed
+    a.update(Action::Paste("Diavolx".into()));
+    a.update(Action::QuestionInput(key(KeyCode::Backspace)));
+    a.update(Action::QuestionInput(key(KeyCode::Char('a'))));
+    assert!(screen(&mut a, 120, 40).contains("Diavola▏"));
+    a.update(Action::QuestionAnswer);
+    // 3: multiple choice, no typing allowed: tick two, typed letters are ignored
+    a.update(Action::QuestionInput(key(KeyCode::Char(' '))));
+    a.update(Action::QuestionMove(2));
+    a.update(Action::QuestionInput(key(KeyCode::Char(' '))));
+    a.update(Action::QuestionInput(key(KeyCode::Char('z'))));
+    let s = screen(&mut a, 120, 40);
+    assert!(s.contains("question 3 of 3") && s.contains("[x] Basil") && s.contains("[ ] Olives") && s.contains("[x] Chili") && !s.contains("type your own"), "{s}");
+    assert_eq!(a.question_draft.answers, vec![vec!["Thick".to_string()], vec!["Diavola".to_string()]]);
+    a.update(Action::QuestionAnswer);
+    assert!(a.pending_question().is_none(), "answered requests leave the dialog");
+    assert_eq!(a.question_draft, Default::default());
+}
+
+#[tokio::test]
+async fn question_dialog_needs_an_answer_and_esc_dismisses() {
+    use crate::types::{QuestionInfo, QuestionRequest};
+    let mut a = app(Some(session("ses_1")));
+    a.store.questions.insert(
+        "ses_1".into(),
+        vec![QuestionRequest { id: "que_1".into(), session_id: "ses_1".into(), questions: vec![QuestionInfo { question: "Free text?".into(), ..Default::default() }] }],
+    );
+    a.update(Action::QuestionAnswer);
+    assert!(a.pending_question().is_some(), "an empty typed answer is not sent");
+    a.update(Action::QuestionReject);
+    assert!(a.pending_question().is_none());
+}
