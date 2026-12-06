@@ -26,6 +26,10 @@ pub fn render(f: &mut Frame, area: Rect, app: &App) {
     };
     // a non-default permission mode is always visible
     let left = if app.perm_mode == "normal" { left } else { format!("{left} [{}]", app.perm_mode) };
+    let left = match &app.loop_task {
+        Some((every, _, _)) => format!("{left} ⟳ every {}", derive::seconds(*every)),
+        None => left,
+    };
     // most important first; drop from the end until the line fits
     let all = ["⏎ send", "ctrl+j newline", "ctrl+t tabs", "F1 keys", "ctrl+p menu", "/ skills"];
     let room_for_hints = (area.width as usize).saturating_sub(left.chars().count() + 4);

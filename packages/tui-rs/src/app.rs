@@ -125,6 +125,8 @@ pub struct App {
     pub status_line: Option<String>,
     /// memory page contents (folder, index, notes)
     pub memory: Option<crate::overview::Memory>,
+    /// `/loop`: (every ms, prompt, next run at ms)
+    pub loop_task: Option<(i64, String, i64)>,
     status_line_at: i64,
     status_line_running: bool,
     pub session_list: Vec<Session>,
@@ -224,6 +226,7 @@ impl App {
             skills_off_loaded: false,
             status_line: None,
             memory: None,
+            loop_task: None,
             status_line_at: 0,
             status_line_running: false,
             session_list: Vec::new(),
@@ -647,6 +650,47 @@ impl App {
     pub fn load_mcp(&self) {
         let (api, tx) = (self.api.clone(), self.tx.clone());
         tokio::spawn(async move { send_mcp(&api, &tx).await });
+    }
+
+    /// `/loop 5m <prompt>` starts (runs now, then every interval once idle); `/loop stop` or `/loop` ends it.
+    fn set_loop(&mut self, args: &str) {
+        let (every, prompt) = args.split_once(' ').map(|(a, b)| (a, b.trim())).unwrap_or((args, ""));
+        if args.is_empty() || every == "stop" || every == "off" {
+            self.notice = Some(if self.loop_task.take().is_some() { "loop stopped".into() } else { "usage: /loop 5m <prompt> · /loop stop".into() });
+            return;
+        }
+        match (parse_interval(every), prompt.is_empty()) {
+            (Some(ms), false) => {
+                self.notice = Some(format!("loop: every {every} — /loop stop ends it"));
+                self.loop_task = Some((ms.max(10_000), prompt.to_string(), 0));
+            }
+            _ => self.notice = Some("usage: /loop 5m <prompt> (s, m or h; at least 10s) · /loop stop".into()),
+        }
+    }
+
+    /// Send the loop's prompt when it is due and the session is idle with nothing waiting on the user.
+    fn loop_tick(&mut self) {
+        let Some((every, prompt, next)) = self.loop_task.clone() else { return };
+        let now = now_ms();
+        let waiting = !self.root.is_empty() && (self.wait(&self.root).is_busy() || self.pending_permission().is_some() || self.pending_question().is_some());
+        if now < next || waiting {
+            return;
+        }
+        self.loop_task = Some((every, prompt.clone(), now + every));
+        if let Some((name, args)) = complete::split(&prompt) {
+            if self.commands.iter().any(|c| c.name == name) {
+                let (name, args) = (name.to_string(), args.to_string());
+                return self.run_command(name, args);
+            }
+        }
+        let (agent, model, variant) = (self.agent.clone(), self.model.clone(), self.variant.clone());
+        self.with_root(move |api, root| async move { api.prompt(&root, &prompt, &agent, model, variant, Vec::new()).await });
+    }
+
+    /// Every 100 ms: the status-line command and `/loop`.
+    pub fn tick(&mut self) {
+        self.status_line_tick();
+        self.loop_tick();
     }
 
     /// Run `aioven.statusLine.command` when its interval has passed (called on every 100 ms tick).
@@ -1284,6 +1328,10 @@ impl App {
                 if text.trim().is_empty() {
                     return;
                 }
+                if let Some(rest) = text.trim().strip_prefix("/loop").filter(|r| r.is_empty() || r.starts_with(' ')) {
+                    self.reset_input();
+                    return self.set_loop(rest.trim());
+                }
                 if text.trim() == "/sessions" || text.trim() == "\\sessions" {
                     self.reset_input();
                     return self.open_sessions();
@@ -1703,4 +1751,16 @@ async fn run_status_line(command: &str, dir: &str, input: &str) -> Option<String
     }
     let out = tokio::time::timeout(std::time::Duration::from_secs(2), child.wait_with_output()).await.ok()?.ok()?;
     String::from_utf8_lossy(&out.stdout).lines().map(str::trim).find(|l| !l.is_empty()).map(String::from)
+}
+
+/// `30s`, `5m`, `2h` → milliseconds.
+pub fn parse_interval(text: &str) -> Option<i64> {
+    let (num, unit) = text.split_at(text.find(|c: char| !c.is_ascii_digit())?);
+    let n: i64 = num.parse().ok()?;
+    match unit {
+        "s" => Some(n * 1000),
+        "m" => Some(n * 60_000),
+        "h" => Some(n * 3_600_000),
+        _ => None,
+    }
 }

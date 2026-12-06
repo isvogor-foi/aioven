@@ -6,6 +6,10 @@ Install from this checkout with `bin/aioven-install` (needs bun and Rust). It in
 
 A new session is created only when you send the first prompt, so starting and quitting leaves nothing behind.
 
+## Loops
+
+`/loop 5m <prompt>` sends the prompt now and again every 5 minutes, but only while the session is idle and no permission or question is waiting. Use `s`, `m` or `h` (minimum 10 s); slash commands work too (`/loop 10m /review`). `/loop stop` ends it. The status bar shows `⟳ every 5m` while it runs. It lasts while the terminal is open.
+
 ## Headless (CI)
 
 `aioven -p "prompt"` runs one prompt without the screen and prints the answer (same as `aioven run`). Options:

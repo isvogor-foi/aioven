@@ -127,6 +127,7 @@ pub const CHEATSHEET: &[(&str, &[(&str, &str)])] = &[
         ("@path", "attach a file"),
         ("paste", "multi-line text stays in the prompt"),
         ("!command", "run a shell command"),
+        ("/loop 5m prompt", "re-send a prompt every interval while idle; /loop stop ends it"),
         ("Ctrl+E", "edit the prompt in $EDITOR"),
         ("Tab / Shift+Tab", "switch bake ⇄ recipe"),
     ]),

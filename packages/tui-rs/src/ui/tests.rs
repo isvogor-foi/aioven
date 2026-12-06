@@ -370,3 +370,27 @@ fn memory_page_shows_folder_index_and_notes() {
     let s = screen(&mut a, 160, 30);
     assert!(s.contains("/d/memory/p1") && s.contains("prefers tabs") && s.contains("Notes · 1") && s.contains("The user prefers tabs."), "{s}");
 }
+
+#[tokio::test]
+async fn loop_command_schedules_shows_and_stops() {
+    assert_eq!(crate::app::parse_interval("30s"), Some(30_000));
+    assert_eq!(crate::app::parse_interval("5m"), Some(300_000));
+    assert_eq!(crate::app::parse_interval("2h"), Some(7_200_000));
+    assert_eq!(crate::app::parse_interval("5"), None);
+    assert_eq!(crate::app::parse_interval("5d"), None);
+
+    let mut a = app(Some(session("ses_1")));
+    a.set_input("/loop 5m check the CI");
+    a.update(Action::Send);
+    assert_eq!(a.loop_task.as_ref().map(|t| (t.0, t.1.clone())), Some((300_000, "check the CI".to_string())));
+    assert!(screen(&mut a, 160, 30).contains("⟳ every 5m"));
+    // due now and idle: it fires and schedules the next run
+    a.tick();
+    assert!(a.loop_task.as_ref().is_some_and(|t| t.2 > crate::app::now_ms() + 290_000));
+    a.set_input("/loop stop");
+    a.update(Action::Send);
+    assert!(a.loop_task.is_none());
+    a.set_input("/loop 3s x");
+    a.update(Action::Send);
+    assert_eq!(a.loop_task.as_ref().map(|t| t.0), Some(10_000), "at least 10s");
+}

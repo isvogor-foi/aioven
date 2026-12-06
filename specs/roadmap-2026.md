@@ -70,7 +70,7 @@ Priority: **P0** now, **P1** next, **P2** later. Size: **S** under a day, **M** 
 - [ ] **M** _Deferred: V2-only forks._ Background forks (`background: true`) with a notification, and an agent view of every running session.
 - [x] **M** An `advisor` tool for bake and recipe: the large tier (`aioven.tiers.large`) reads the whole conversation and answers a question. Only offered when a large tier is configured.
 - [ ] **L** _Deferred: builds on V2 forks._ Workflows: a script fans out many forks and returns one result.
-- [ ] **M** `/loop` and local scheduled tasks, for babysitting CI or running a nightly review.
+- [x] **M** `/loop 5m <prompt>` in the terminal: runs now, then every interval while the session is idle and nothing waits on you (minimum 10 s; slash commands work); `/loop stop`. Shown as `⟳ every 5m`. Not done: schedules that outlive the terminal (cron).
 
 ### P2: TUI
 - [x] **S** The permission dialog previews edit diffs (16 lines, coloured). Not done: "always for this skill" (grants already lift asks for a skill's `allowed-tools`).
