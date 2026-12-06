@@ -19,6 +19,20 @@ A new session is created only when you send the first prompt, so starting and qu
 
 Piped stdin is added to the prompt, so in CI close it with `</dev/null` when there is nothing to pipe.
 
+A GitHub Actions step (after checking out this repo into `aioven/` and installing bun; not yet run on GitHub):
+
+```yaml
+- name: Review with AIOven
+  env:
+    ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+  run: |
+    aioven/bin/aioven -p "Review the diff against origin/main with the code-review skill. Fail on critical findings." \
+      --dangerously-skip-permissions \
+      --schema '{"type":"object","properties":{"critical":{"type":"integer"},"summary":{"type":"string"}},"required":["critical","summary"]}' \
+      </dev/null > review.json
+    jq -e '.critical == 0' review.json
+```
+
 **Telemetry:** set `OTEL_EXPORTER_OTLP_ENDPOINT=http://collector:4318` (plus `OTEL_EXPORTER_OTLP_HEADERS` and `OTEL_RESOURCE_ATTRIBUTES` if needed) to send traces and logs over OTLP/HTTP. Spans include sessions, tool calls and model requests.
 
 ## Screen (Ratatui client, default)

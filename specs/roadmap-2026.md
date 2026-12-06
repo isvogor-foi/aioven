@@ -89,7 +89,7 @@ Priority: **P0** now, **P1** next, **P2** later. Size: **S** under a day, **M** 
 ### P2: ecosystem
 - [ ] **L** _Deferred: needs a package format and install/trust design._ Plugins: bundle skills, hooks, agents and MCP, install them from git, with namespacing.
 - [x] **M** Headless mode: `aioven -p "…"` (= `aioven run`), `--schema` for JSON-schema output on stdout (exit 1 if the model produces none), and `--format json` for streamed JSON events (already upstream). Verified live against a mock provider.
-- [ ] **M** A GitHub Action built on headless mode.
+- [ ] **M** _Deferred: needs this repo published and a GitHub runner to verify (upstream's `github/action.yml` installs upstream OpenCode)._ A GitHub Action built on headless mode. Meanwhile AIOVEN.md shows a workflow step using `aioven -p --schema`.
 - [x] **S** Import Claude Code `settings.json` permissions and hooks, opt-in with `aioven.claudeSettings: true` (user, project and local files; deny wins). Not mapped: `WebFetch(domain:…)` (webfetch has no patterns), non-command hooks, other events.
 - [x] **S** Editor integration through ACP: already there (`opencode acp`).
 
