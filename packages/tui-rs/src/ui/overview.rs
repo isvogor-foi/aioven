@@ -129,7 +129,7 @@ pub fn render_mcp(f: &mut Frame, area: Rect, app: &App) {
                 let (mark, color, state) = match row.status.as_str() {
                     "connected" => ("●", c.green, format!("connected · {} tools", row.tools.len())),
                     "disabled" => ("○", c.dim, "disconnected".to_string()),
-                    "needs_auth" => ("◐", c.yellow, "needs login (opencode mcp auth)".to_string()),
+                    "needs_auth" => ("◐", c.yellow, "needs login — Enter opens the browser".to_string()),
                     "needs_client_registration" => ("◐", c.yellow, "needs a client id in config".to_string()),
                     _ => ("✗", c.red, format!("failed: {}", row.error.clone().unwrap_or_default())),
                 };
@@ -146,6 +146,7 @@ pub fn render_mcp(f: &mut Frame, area: Rect, app: &App) {
                 styled(format!("add {name}"), c.aqua),
                 styled(format!("  {description} · {}", command.join(" ")), c.muted),
             ]),
+            McpEntry::Add => Line::from(vec![cursor, styled("+ add a server…", c.aqua), styled("  any command or URL, global or project", c.muted)]),
         };
         lines.push(if selected { line.style(Style::default().bg(c.selected)) } else { line });
     }

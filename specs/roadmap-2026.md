@@ -30,8 +30,8 @@ Priority: **P0** now, **P1** next, **P2** later. Size: **S** under a day, **M** 
 - [x] **S** Close the legacy gap for skills: slash-run skills run `` !`cmd` `` only when the agent or `allowed-tools` already allow it (a deny wins); anything else fails with a reason. Command files keep upstream OpenCode behaviour (this repo's own `commit.md` relies on it).
 - [x] **S** One argument convention: `$0` for skills on legacy, as V2 already does. Command files keep `$1`.
 - [x] **M** `allowed-tools` / `disallowed-tools` on legacy (slash menu and skill tool): allows only lift an ask, restrictions deny and hide the tool, nothing overrides an agent deny; cleared when the session goes idle.
-- [ ] **M** Bundled skills (legacy: `opencode/src/aioven/skills.ts`, location `<built-in>`, a same-named file on disk wins):
-  - [ ] pantry, taster, thermometer and cookbook as skills (they remain agents; V2 forks would make them skills);
+- [x] **M** Bundled skills (legacy: `opencode/src/aioven/skills.ts`, location `<built-in>`, a same-named file on disk wins):
+  - [ ] _Deferred: V2 forks._ pantry, taster, thermometer and cookbook as skills (they remain agents meanwhile);
   - [x] a `code-review` skill with severity-ranked findings;
   - [x] a `debug` skill (reproduce → hypothesise → test → fix with a regression test);
   - [x] a `batch` skill (fan-out to parallel subagents, then one verification).
@@ -74,10 +74,10 @@ Priority: **P0** now, **P1** next, **P2** later. Size: **S** under a day, **M** 
 
 ### P2: TUI
 - [x] **S** The permission dialog previews edit diffs (16 lines, coloured). Not done: "always for this skill" (grants already lift asks for a skill's `allowed-tools`).
-- [ ] **M** MCP page:
-  - [ ] OAuth login from the page;
-  - [ ] a form to add any server;
-  - [ ] project vs global scope;
+- [x] **M** MCP page:
+  - [x] OAuth login from the page: Enter on a `needs_auth` server starts the login (the server opens the browser);
+  - [x] a form to add any server ("+ add a server…": `name command args…` or `name https://url`);
+  - [x] project vs global scope (Tab in the form; project goes through `PATCH /config`). Unit-tested; the live add was not run;
   - [x] more presets: Context7 and Chrome DevTools (no key needed). GitHub and Postgres need credentials, so they wait for the add-server form;
   - [x] a persistent enable toggle: Enter saves `mcp.<name>.enabled` for servers in the global config (verified live); project servers change for the run only.
 - [x] **S** A per-skill enable toggle on the skills page (Enter; writes the global `skills.exclude`, Off section turns them back on).
@@ -95,7 +95,7 @@ Priority: **P0** now, **P1** next, **P2** later. Size: **S** under a day, **M** 
 
 ### P2: engineering health
 - [x] **S** Flaky tests: the processor tests waited only 500 ms for the first streamed part and then hung until cleanup under load; the deadline is now 10 s (it returns as soon as the part arrives). `bun run test` already uses a 30 s timeout (the 5 s ones came from running `bun test` directly). `httpapi-listen` passed 3 runs in a row.
-- [ ] **M** Evals:
+- [ ] **M** _Deferred: running them spends provider tokens; needs your go-ahead and a budget._ Evals:
   - skill-trigger accuracy;
   - a small task suite on your own repos;
   - tokens per verified task as the headline metric.

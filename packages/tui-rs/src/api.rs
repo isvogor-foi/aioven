@@ -275,6 +275,16 @@ impl Api {
     pub async fn project_current(&self) -> Result<Value> {
         self.get("/project/current").await
     }
+    /// Deep-merge a patch into the project config.
+    pub async fn patch_config(&self, patch: Value) -> Result<()> {
+        let res = self.http.patch(self.url("/config")).json(&patch).send().await?;
+        res.error_for_status()?;
+        Ok(())
+    }
+    /// Start an MCP server's OAuth login (the server opens the browser) and wait for it to finish.
+    pub async fn mcp_authenticate(&self, name: &str) -> Result<()> {
+        self.post(&format!("/mcp/{name}/auth/authenticate"), json!({})).await.map(|_| ())
+    }
     pub async fn global_config(&self) -> Result<Value> {
         self.get("/global/config").await
     }

@@ -28,6 +28,7 @@ pub enum Popup {
     AgentModels,
     Cheatsheet,
     Rewind,
+    McpAdd,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -239,7 +240,7 @@ pub fn map_key(key: KeyEvent, ctx: &KeyContext) -> Option<Action> {
                 _ => Action::PopupClose,
             });
         }
-        Popup::Menu | Popup::Connect | Popup::Sessions | Popup::Rename | Popup::AgentModels | Popup::Rewind => {
+        Popup::Menu | Popup::Connect | Popup::Sessions | Popup::Rename | Popup::AgentModels | Popup::Rewind | Popup::McpAdd => {
             return match key.code {
                 KeyCode::Up => Some(Action::PopupMove(-1)),
                 KeyCode::Down => Some(Action::PopupMove(1)),

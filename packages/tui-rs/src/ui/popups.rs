@@ -227,6 +227,22 @@ pub fn render_rename(f: &mut Frame, area: Rect, app: &App) {
     );
 }
 
+/// MCP add form: one line, Tab switches global / project.
+pub fn render_mcp_add(f: &mut Frame, area: Rect, app: &App) {
+    let Some((text, project)) = &app.mcp_add else { return };
+    let rect = centered(area, 80, 4);
+    let scope = if *project { "project (Tab: global)" } else { "global (Tab: project)" };
+    f.render_widget(Clear, rect);
+    f.render_widget(
+        Paragraph::new(vec![
+            Line::from(vec![Span::styled(text.clone(), Theme::text()), Span::styled("▏", Style::default().fg(Theme::c().aqua))]),
+            Line::from(Span::styled("name command args…  or  name https://host/mcp", Theme::muted())),
+        ])
+        .block(panel(&format!("ADD MCP SERVER · scope: {scope} · ⏎ add · esc cancel")).border_style(Style::default().fg(Theme::c().blue)).style(Style::default().bg(Theme::c().panel))),
+        rect,
+    );
+}
+
 /// T29 Agents & models: agent list, then the choices for one agent (recommended size first).
 pub fn render_agents(f: &mut Frame, area: Rect, app: &App) {
     let Some(p) = &app.agents_popup else { return };

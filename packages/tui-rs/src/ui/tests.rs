@@ -268,7 +268,7 @@ fn mcp_page_shows_status_tools_and_playwright_preset() {
     assert!(s.contains("add playwright") && s.contains("npx -y @playwright/mcp@latest"), "{s}");
     assert!(s.contains("add context7") && s.contains("add chrome-devtools"), "{s}");
     a.update(Action::ListMove(50));
-    assert_eq!(a.list_sel, 4, "clamped to the last preset row");
+    assert_eq!(a.list_sel, 5, "clamped to the add-server row");
 }
 
 #[tokio::test]
@@ -412,4 +412,30 @@ async fn a_dropped_image_path_becomes_a_mention() {
         crate::keys::map_key(crossterm::event::KeyEvent::new(crossterm::event::KeyCode::Char('v'), crossterm::event::KeyModifiers::CONTROL), &a.key_context()),
         Some(Action::PasteImage)
     );
+}
+
+#[tokio::test]
+async fn mcp_add_form_parses_command_or_url_and_toggles_scope() {
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    assert_eq!(crate::app::parse_mcp_add("ctx npx -y @upstash/context7-mcp"), Some(("ctx".into(), serde_json::json!({ "type": "local", "command": ["npx", "-y", "@upstash/context7-mcp"] }))));
+    assert_eq!(crate::app::parse_mcp_add("gh https://api.example.com/mcp"), Some(("gh".into(), serde_json::json!({ "type": "remote", "url": "https://api.example.com/mcp" }))));
+    assert_eq!(crate::app::parse_mcp_add("lonely"), None);
+    assert_eq!(crate::app::parse_mcp_add("bad/name cmd"), None);
+
+    let mut a = app(Some(session("ses_1")));
+    a.view = View::Mcp;
+    a.mcp = Some((Default::default(), Default::default()));
+    let last = a.mcp_entries().len() - 1;
+    assert!(matches!(a.mcp_entries()[last], crate::app::McpEntry::Add));
+    a.list_sel = last;
+    assert!(screen(&mut a, 160, 30).contains("+ add a server"));
+    a.update(Action::ListActivate);
+    assert_eq!(a.mcp_add, Some((String::new(), false)));
+    a.update(Action::Paste("ctx npx -y pkg".into()));
+    a.update(Action::MenuInput(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE)));
+    let s = screen(&mut a, 160, 30);
+    assert!(s.contains("ADD MCP SERVER · scope: project") && s.contains("ctx npx -y pkg"), "{s}");
+    a.update(Action::PopupAccept);
+    assert!(a.mcp_add.is_none());
+    assert!(a.notice.as_deref().is_some_and(|n| n.contains("adding ctx to your project config")), "{:?}", a.notice);
 }

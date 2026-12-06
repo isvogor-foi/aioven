@@ -77,6 +77,8 @@ pub enum McpEntry {
     Server(crate::overview::McpRow),
     /// name, description, command
     Preset(&'static str, &'static str, &'static [&'static str]),
+    /// "+ add a server…": opens the add form
+    Add,
 }
 
 async fn send_mcp(api: &Api, tx: &tokio::sync::mpsc::UnboundedSender<NetMsg>) {
@@ -127,6 +129,8 @@ pub struct App {
     pub memory: Option<crate::overview::Memory>,
     /// `/loop`: (every ms, prompt, next run at ms)
     pub loop_task: Option<(i64, String, i64)>,
+    /// MCP add form: (text "name command…" or "name https://url", project scope?)
+    pub mcp_add: Option<(String, bool)>,
     status_line_at: i64,
     status_line_running: bool,
     pub session_list: Vec<Session>,
@@ -227,6 +231,7 @@ impl App {
             status_line: None,
             memory: None,
             loop_task: None,
+            mcp_add: None,
             status_line_at: 0,
             status_line_running: false,
             session_list: Vec::new(),
@@ -292,6 +297,8 @@ impl App {
             Popup::Cheatsheet
         } else if self.agents_popup.is_some() {
             Popup::AgentModels
+        } else if self.mcp_add.is_some() {
+            Popup::McpAdd
         } else if self.rename.is_some() {
             Popup::Rename
         } else if self.sessions_popup.is_some() {
@@ -491,7 +498,7 @@ impl App {
         let Some((status, tools)) = &self.mcp else { return Vec::new() };
         let rows = crate::overview::mcp_rows(status, tools);
         let presets = crate::overview::missing_presets(&rows);
-        rows.into_iter().map(McpEntry::Server).chain(presets.into_iter().map(|p| McpEntry::Preset(p.0, p.1, p.2))).collect()
+        rows.into_iter().map(McpEntry::Server).chain(presets.into_iter().map(|p| McpEntry::Preset(p.0, p.1, p.2))).chain(std::iter::once(McpEntry::Add)).collect()
     }
 
     /// Skills page rows, in display order: usable skills (on), then globally excluded ones (off).
@@ -550,6 +557,18 @@ impl App {
         }
         let Some(entry) = self.mcp_entries().into_iter().nth(self.list_sel) else { return };
         match entry {
+            McpEntry::Server(row) if row.status == "needs_auth" => {
+                self.notice = Some(format!("logging in to {} — finish in the browser…", row.name));
+                let (api, tx) = (self.api.clone(), self.tx.clone());
+                tokio::spawn(async move {
+                    let note = match api.mcp_authenticate(&row.name).await {
+                        Ok(()) => format!("{} logged in", row.name),
+                        Err(e) => format!("{} login failed: {e:#}", row.name),
+                    };
+                    let _ = tx.send(NetMsg::Notice(note));
+                    send_mcp(&api, &tx).await;
+                });
+            }
             McpEntry::Server(row) => {
                 let connect = !row.connected();
                 self.notice = Some(format!("{} {}…", if connect { "connecting" } else { "disconnecting" }, row.name));
@@ -571,34 +590,41 @@ impl App {
                 });
             }
             McpEntry::Preset(name, _, command) => {
-                // saving the global config restarts the server's instances, which start the new MCP server
-                self.notice = Some(format!("adding {name}… (first start downloads it)"));
-                let patch = serde_json::json!({ "mcp": { name: { "type": "local", "command": command } } });
-                let (api, tx) = (self.api.clone(), self.tx.clone());
-                tokio::spawn(async move {
-                    match api.patch_global(patch).await {
-                        Ok(()) => {
-                            let _ = tx.send(NetMsg::Notice(format!("added {name} to your global config — starting…")));
-                            if let Ok(cfg) = api.config().await {
-                                let _ = tx.send(NetMsg::Config(cfg));
-                            }
-                            // the first start downloads the server; refresh until it reports a status
-                            for _ in 0..60 {
-                                let started = api.mcp_status().await.is_ok_and(|s| s.contains_key(name));
-                                send_mcp(&api, &tx).await;
-                                if started {
-                                    break;
-                                }
-                                tokio::time::sleep(std::time::Duration::from_secs(3)).await;
-                            }
-                        }
-                        Err(e) => {
-                            let _ = tx.send(NetMsg::Error(format!("adding {name}: {e:#}")));
-                        }
-                    }
-                });
+                self.add_mcp(name.to_string(), serde_json::json!({ "type": "local", "command": command }), false);
             }
+            McpEntry::Add => self.mcp_add = Some((String::new(), false)),
         }
+    }
+
+    /// Write an MCP server to the global or project config (that restarts the instance, which starts it), then refresh
+    /// the page until the server reports a status (a first start may download it).
+    fn add_mcp(&mut self, name: String, server: serde_json::Value, project: bool) {
+        let scope = if project { "project" } else { "global" };
+        self.notice = Some(format!("adding {name} to your {scope} config… (a first start may download it)"));
+        let patch = serde_json::json!({ "mcp": { name.clone(): server } });
+        let (api, tx) = (self.api.clone(), self.tx.clone());
+        tokio::spawn(async move {
+            let saved = if project { api.patch_config(patch).await } else { api.patch_global(patch).await };
+            match saved {
+                Ok(()) => {
+                    let _ = tx.send(NetMsg::Notice(format!("added {name} to your {scope} config — starting…")));
+                    if let Ok(cfg) = api.config().await {
+                        let _ = tx.send(NetMsg::Config(cfg));
+                    }
+                    for _ in 0..60 {
+                        let started = api.mcp_status().await.is_ok_and(|s| s.contains_key(&name));
+                        send_mcp(&api, &tx).await;
+                        if started {
+                            break;
+                        }
+                        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+                    }
+                }
+                Err(e) => {
+                    let _ = tx.send(NetMsg::Error(format!("adding {name}: {e:#}")));
+                }
+            }
+        });
     }
 
     /// Visible user prompts of the root session, newest first: (message id, text).
@@ -1263,7 +1289,7 @@ impl App {
             Action::Newline => self.input.insert_newline(),
             Action::Paste(text) => match self.key_context().popup {
                 // query-style popups (menu filter, API key, session search, rename) take one line
-                Popup::Menu | Popup::Connect | Popup::Sessions | Popup::Rename | Popup::AgentModels => text
+                Popup::Menu | Popup::Connect | Popup::Sessions | Popup::Rename | Popup::AgentModels | Popup::McpAdd => text
                     .chars()
                     .filter(|c| !c.is_control())
                     .for_each(|c| self.update(Action::MenuInput(KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE)))),
@@ -1613,6 +1639,28 @@ impl App {
                     p.sel = 0;
                 }
             }
+            Action::PopupAccept if self.mcp_add.is_some() => {
+                let (text, project) = self.mcp_add.take().unwrap_or_default();
+                match parse_mcp_add(&text) {
+                    Some((name, server)) => self.add_mcp(name, server, project),
+                    None => self.notice = Some("type a name, then a command (npx -y pkg) or an https:// URL".into()),
+                }
+            }
+            Action::PopupClose if self.mcp_add.is_some() => self.mcp_add = None,
+            Action::PopupMove(_) if self.mcp_add.is_some() => {}
+            Action::MenuInput(key) if self.mcp_add.is_some() => {
+                use crossterm::event::KeyCode;
+                if let Some((t, project)) = self.mcp_add.as_mut() {
+                    match key.code {
+                        KeyCode::Char(c) => t.push(c),
+                        KeyCode::Backspace => {
+                            t.pop();
+                        }
+                        KeyCode::Tab => *project = !*project,
+                        _ => {}
+                    }
+                }
+            }
             Action::PopupAccept if self.rename.is_some() => {
                 let title = self.rename.take().unwrap_or_default();
                 let (api, id) = (self.api.clone(), self.root.clone());
@@ -1802,4 +1850,18 @@ fn clipboard_image(path: &std::path::Path) -> Option<()> {
         (out.status.success() && out.stdout.starts_with(b"\x89PNG")).then_some(())?;
         std::fs::write(path, &out.stdout).ok()
     })
+}
+
+/// `name npx -y pkg` → local server; `name https://host/mcp` → remote server.
+pub fn parse_mcp_add(text: &str) -> Option<(String, serde_json::Value)> {
+    let mut words = text.split_whitespace();
+    let name = words.next()?.to_string();
+    let rest: Vec<&str> = words.collect();
+    if rest.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+        return None;
+    }
+    if rest.len() == 1 && (rest[0].starts_with("https://") || rest[0].starts_with("http://")) {
+        return Some((name, serde_json::json!({ "type": "remote", "url": rest[0] })));
+    }
+    Some((name, serde_json::json!({ "type": "local", "command": rest })))
 }

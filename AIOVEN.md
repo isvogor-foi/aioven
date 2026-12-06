@@ -130,6 +130,12 @@ When `aioven.tiers.large` is set (e.g. `"anthropic/claude-opus-5-5"`), bake and 
 
 `/goal <condition>` (e.g. `/goal all tests pass and the README documents the flag`) makes bake work until the condition holds. Each time it stops, the small model reads the recent conversation and replies MET or NOT MET with what is missing. Only tool results count as evidence, not promises. If the goal is not met, bake is sent back with the reason. The judge runs at most 5 times per run, and the next plain prompt ends the goal. For a check that runs a real command, use a `Stop` hook (below).
 
+## MCP page (Ctrl+T `m`)
+
+- **Enter** on a server: connect or disconnect it. For a server marked "needs login", Enter starts its OAuth login in the browser.
+- **Presets:** Playwright, Context7 and Chrome DevTools.
+- **"+ add a server…":** type `name command args…` (e.g. `db npx -y my-mcp-server`) or `name https://host/mcp`. Tab switches between your global config and this project's config.
+
 ## MCP tool search
 
 With more than 15 MCP tools (Playwright alone has 25), the model gets one `mcp_tool_search` tool instead of every schema. It searches by keywords or exact names, and what it finds stays loaded until the session is compacted. Loading a tool changes the tool list, so the next request misses the prompt cache once. Set `aioven.mcpToolSearch` to change the threshold, or `0` to always send every tool.
