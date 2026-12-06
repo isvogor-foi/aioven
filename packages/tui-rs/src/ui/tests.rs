@@ -502,3 +502,11 @@ async fn question_dialog_needs_an_answer_and_esc_dismisses() {
     a.update(Action::QuestionReject);
     assert!(a.pending_question().is_none());
 }
+
+#[tokio::test]
+async fn resume_opens_the_session_picker() {
+    let mut a = app(Some(session("ses_1")));
+    a.update(Action::Paste("/resume".into()));
+    a.update(Action::Send);
+    assert!(a.sessions_popup.is_some(), "/resume opens the past-sessions picker");
+}

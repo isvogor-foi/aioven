@@ -68,7 +68,7 @@ Every action has a key made of Enter, Esc, F1 or Ctrl+letter, which works in eve
 | F1 | keyboard cheatsheet (also Ctrl+T `?`, or Ctrl+P → Keyboard shortcuts); flows into two columns on short screens |
 | Paste | multi-line text is inserted as is (bracketed paste), never sent line by line; in the menu or the connect key prompt it types one line |
 | `/` or `\` at line start | skills (✦) and commands; ↑↓ choose, Tab complete, Enter run, Esc close |
-| `/connect`, `/sessions` | log in to a model provider; open a past session or start a new one |
+| `/connect`, `/sessions` (or `/resume`) | log in to a model provider; open a past session or start a new one. From the shell: `aioven -c` continues the last session, `aioven -s <id>` opens one |
 | `@path` | mention a file: a file picker opens while you type; mentioned files (and images) are attached |
 | `!command` + Enter | run a shell command in the session; its output becomes part of the conversation |
 | Ctrl+E | edit the prompt in `$VISUAL`/`$EDITOR` (fallback vi) |

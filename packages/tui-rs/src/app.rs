@@ -1183,6 +1183,7 @@ impl App {
                 // client-side command: provider login
                 c.push(Entry { name: "connect".into(), description: "log in to a model provider".into(), skill: false });
                 c.push(Entry { name: "sessions".into(), description: "open a past session".into(), skill: false });
+                c.push(Entry { name: "resume".into(), description: "resume a past session (same as /sessions)".into(), skill: false });
                 self.commands = c;
             }
             NetMsg::Models(m) => self.models = m,
@@ -1412,7 +1413,7 @@ impl App {
                     self.reset_input();
                     return self.set_loop(rest.trim());
                 }
-                if text.trim() == "/sessions" || text.trim() == "\\sessions" {
+                if ["/sessions", "\\sessions", "/resume", "\\resume"].contains(&text.trim()) {
                     self.reset_input();
                     return self.open_sessions();
                 }
@@ -1835,7 +1836,7 @@ impl App {
                         self.reset_input();
                         return self.open_connect();
                     }
-                    if name == "sessions" {
+                    if name == "sessions" || name == "resume" {
                         self.reset_input();
                         return self.open_sessions();
                     }
