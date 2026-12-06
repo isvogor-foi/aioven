@@ -56,6 +56,9 @@ export const Info = Schema.Struct({
     description:
       "Terminal status line: a shell command run every `interval` seconds (default 5) with session JSON on stdin; its first stdout line is shown on the right of the status bar",
   }),
+  memory: Schema.optional(Schema.Boolean).annotate({
+    description: "Auto memory: main agents keep notes for this project in a memory folder with a MEMORY.md index (default true)",
+  }),
   claudeSettings: Schema.optional(Schema.Boolean).annotate({
     description:
       "Also apply Claude Code settings.json (~/.claude, .claude/settings.json, .claude/settings.local.json): permissions allow/ask/deny and PreToolUse/PostToolUse/Stop hooks",

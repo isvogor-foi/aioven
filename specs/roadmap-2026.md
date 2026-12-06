@@ -50,6 +50,8 @@ Priority: **P0** now, **P1** next, **P2** later. Size: **S** under a day, **M** 
 - [x] **M** MCP tool search: above `aioven.mcpToolSearch` MCP tools (default 15), the model gets `mcp_tool_search`, and matches load on demand until compaction (recorded in the call's metadata, so it survives reloads). Each load changes the tool list and misses the prompt cache once (see cache hygiene).
 - [x] **M** Path-scoped rules: Markdown under `.claude/rules` or `.opencode/rules` with `paths:` globs is attached when a matching file is read (once per message, like nested AGENTS.md); rules without `paths` are always in the system prompt.
 - [ ] **M** Auto memory: agent-written notes with an index, plus a memory page in the TUI.
+  - [x] notes: per-project folder `<data>/memory/<projectID>/` with a `MEMORY.md` index (first 200 lines in main agents' system prompt), written with the normal tools; `aioven.memory: false` turns it off;
+  - [ ] a memory page in the TUI.
 - [x] **S** Trim large tool output: already there (legacy `tool/truncate.ts` and V2 `ToolOutputStore` cap output at 2,000 lines / 50 KB and save the full text to a file the agent can read).
 - [ ] **M** Compaction:
   - [x] keep the recipe and open todos across a compaction (the summary prompt is told to keep them verbatim and to name the recipe file). The blueprint is derived from the recipe, so it follows;

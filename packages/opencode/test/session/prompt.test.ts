@@ -1127,6 +1127,8 @@ it.instance(
       yield* llm.text("hello")
       yield* prompt.loop({ sessionID: session.id })
       expect(JSON.stringify((yield* llm.inputs)[0]?.tools ?? [])).not.toContain('"advisor"')
+      // auto memory is in a main agent's system prompt
+      expect(JSON.stringify((yield* llm.inputs)[0])).toContain("You have a persistent memory folder for this project")
     }),
   30_000,
 )

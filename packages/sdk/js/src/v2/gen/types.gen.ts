@@ -2052,6 +2052,7 @@ export type Config = {
       command: string
       interval?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
     }
+    memory?: boolean
     claudeSettings?: boolean
     hooks?: {
       PreToolUse?: Array<{

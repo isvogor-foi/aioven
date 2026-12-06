@@ -1,4 +1,5 @@
 import { LayerNode } from "@opencode-ai/core/effect/layer-node"
+import { AIOvenMemory } from "@/aioven/memory"
 import { AIOven } from "@/aioven"
 import { TodoNudge } from "@/aioven/todo-nudge"
 import { Todo } from "./todo"
@@ -1425,12 +1426,18 @@ const layer = Layer.effect(
             ])
             const terse = AIOven.terse((yield* config.get()).aioven)
             const cbse = AIOven.cbse(agent.name)
+            const aiovenConfig = (yield* config.get()).aioven
+            const memory =
+              aiovenConfig?.memory === false || agent.mode === "subagent" || session.parentID
+                ? undefined
+                : yield* Effect.promise(() => AIOvenMemory.system(ctx.project.id))
             const system = [
               ...(terse ? [terse] : []),
               ...(cbse ? [cbse] : []),
               AIOven.UNTRUSTED_RULE,
               ...env,
               ...instructions,
+              ...(memory ? [memory] : []),
               ...(mcpInstructions ? [mcpInstructions] : []),
               ...(skills ? [skills] : []),
             ]
